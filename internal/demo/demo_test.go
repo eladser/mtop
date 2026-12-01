@@ -45,8 +45,8 @@ func TestStateRows(t *testing.T) {
 	if len(rows) != 4 {
 		t.Fatalf("want 4 rows, got %d", len(rows))
 	}
-	if m := byName(rows, "qwen3:32b"); m.CPU != 38 || m.Ctx != 4096 {
-		t.Errorf("32b should be 38%% on cpu with ctx 4096: %+v", m.Row)
+	if m := byName(rows, "qwen3:8b"); m.CPU != 38 || m.Ctx != 40960 || m.KV == 0 || m.Mem <= m.VRAM {
+		t.Errorf("qwen3:8b should be 38%% on cpu at ctx 40960 with fit numbers: %+v", m.Row)
 	}
 	if m := byName(rows, "llama3.1:8b"); m.Ctx != 8192 {
 		t.Errorf("8b ctx: %+v", m.Row)
@@ -80,7 +80,7 @@ func TestStateQueue(t *testing.T) {
 
 func TestStateGPU(t *testing.T) {
 	_, g := state(0)
-	if g.Name != "Simulated GPU (24 GB)" || g.MemTotal != 24576 || g.Temp != 62 || g.Throttle != 0 {
+	if g.Name != "Simulated GPU (16 GB)" || g.MemTotal != 16384 || g.Temp != 62 || g.Throttle != 0 {
 		t.Errorf("t=0: %+v", g)
 	}
 	for _, at := range []float64{16.5, 20, 25} {
@@ -197,9 +197,9 @@ func TestRunScript(t *testing.T) {
 	if rs[0].Prompt == "" || rs[0].Completion == "" {
 		t.Error("inspector text missing")
 	}
-	// the 32b is mid-prefill (ttft 2.1s from t=3), plus the long prompt from 4.6
+	// the qwen3:8b is mid-prefill (ttft 2.1s from t=3), plus the long prompt from 4.6
 	if got := flights(); len(got) != 2 {
-		t.Fatalf("t=5.2 want two 32b flights, got %v", got)
+		t.Fatalf("t=5.2 want two qwen3:8b flights, got %v", got)
 	}
 
 	c.tick(sec(8.5), start)
@@ -209,8 +209,8 @@ func TestRunScript(t *testing.T) {
 			long = r
 		}
 	}
-	if long.Model != "qwen3:32b" || long.CtxPercent() != 97 {
-		t.Fatalf("t=8.5 want a 3980-token 32b request at ctx 97%%: %+v", long)
+	if long.Model != "qwen3:8b" || long.Ctx != 40960 {
+		t.Fatalf("t=8.5 want a 3980-token qwen3:8b request at ctx 40960: %+v", long)
 	}
 }
 
@@ -309,26 +309,26 @@ func TestUnloadAndReadd(t *testing.T) {
 	}
 	var drop func() error
 	for _, r := range rows {
-		if r.Name == "qwen3:32b" {
+		if r.Name == "qwen3:8b" {
 			drop = r.Unload
 		}
 	}
 	if drop == nil || drop() != nil {
-		t.Fatal("32b has no working unload")
+		t.Fatal("qwen3:8b has no working unload")
 	}
 	c.tick(sec(10), start)
 	rows, _, _ = s.Scan()
-	if len(rows) != 3 || byRow(rows, "qwen3:32b") {
-		t.Fatalf("32b should be gone for the rest of the loop: %d rows", len(rows))
+	if len(rows) != 3 || byRow(rows, "qwen3:8b") {
+		t.Fatalf("qwen3:8b should be gone for the rest of the loop: %d rows", len(rows))
 	}
 	g1, _ := s.Read()
 	c.tick(Loop+sec(1), start)
 	rows, _, _ = s.Scan()
-	if len(rows) != 4 || !byRow(rows, "qwen3:32b") {
-		t.Fatalf("32b should be back next loop: %d rows", len(rows))
+	if len(rows) != 4 || !byRow(rows, "qwen3:8b") {
+		t.Fatalf("qwen3:8b should be back next loop: %d rows", len(rows))
 	}
 	g2, _ := s.Read()
-	if g2[0].MemUsed-g1[0].MemUsed < 7000 {
+	if g2[0].MemUsed-g1[0].MemUsed != 6400 {
 		t.Errorf("gpu memory should drop with the unloaded model: %d vs %d", g1[0].MemUsed, g2[0].MemUsed)
 	}
 }

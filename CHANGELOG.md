@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0 (2026-12-01)
+
+### Added
+- How much context fits on the GPU, for each loaded Ollama model. The selected model gets a line under the models table: `ctx 4k · up to 22k fits on GPU`, `ctx 4k · full 40k fits on GPU` when its whole trained context fits, or `no room to grow on GPU`. It's worked out from what a token of context costs in KV cache (layer and KV head counts from `/api/show`, with sliding-window, MLA and hybrid recurrent layers counted the way llama.cpp allocates them), the VRAM free right now, and the 1 GiB llama.cpp's `--fit` leaves free on each GPU. Tested against Ollama 0.32 on an RTX 5090: reloading a model at the context mtop gave kept it all on the GPU. Ollama doesn't report its KV cache type or parallel slots, so mtop reads `OLLAMA_KV_CACHE_TYPE` and `OLLAMA_NUM_PARALLEL` from its own environment. No fit for MLX models, Apple unified memory, or the other servers, which don't expose layer shapes.
+- The `38% of model on CPU` verdict says which context would put the whole model on the GPU (`fits at ctx 16k`), or `GPU too full` when even a small one wouldn't.
+
+### Changed
+- `mtop --demo` runs on a simulated 16 GB card, with qwen3:8b at its full 40k context spilling 38% to CPU where qwen3:32b used to be.
+
 ## 1.6.0 (2026-11-17)
 
 ### Added

@@ -45,7 +45,11 @@ func (a *App) verdictLine(lineW int) string {
 	if !ok {
 		return ""
 	}
-	return "  ↳ " + trunc(v.Text, lineW-4)
+	t := v.Text
+	if v.Kind == verdict.CPU {
+		t += a.cpuFit()
+	}
+	return "  ↳ " + trunc(t, lineW-4)
 }
 
 // matchRow finds the row a request for model went to, -1 when unsure.

@@ -3,7 +3,7 @@
 # no ollama, gpu or traffic needed, mtop --demo fakes all of it. Run from
 # the repo root with a built ./mtop.exe (./mtop elsewhere). The scenario
 # loops every 40s and the cues below are tuned to it: live rows from the
-# start, the cpu verdict on qwen3:32b, the thermal throttle line from
+# start, the cpu verdict and context fit on qwen3:8b, the thermal throttle line from
 # ~20s, the queue verdict on the llama.cpp row from ~32s. The window has
 # to be at least 100x30; Height 720 is about 31 rows at FontSize 18.
 #
@@ -37,7 +37,7 @@ Enter
 Sleep 1.5s
 Show
 
-# live rows streaming, then the 32b offload verdict
+# live rows streaming, then the qwen3:8b offload verdict and fit
 Sleep 3s
 Type "j"
 Type "j"

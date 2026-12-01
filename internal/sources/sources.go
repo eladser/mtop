@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -20,8 +22,11 @@ type Row struct {
 	Size    string
 	Quant   string
 	VRAM    int64
-	CPU     int // percent of the model sitting in system RAM instead of VRAM, 0 if unknown
-	Ctx     int // context length, 0 if unknown
+	CPU     int   // percent of the model sitting in system RAM instead of VRAM, 0 if unknown
+	Ctx     int   // context length, 0 if unknown
+	CtxMax  int   // trained context length, 0 if unknown
+	Mem     int64 // whole model in bytes, VRAM plus the part on CPU, 0 if unknown
+	KV      int64 // bytes the model grows by per token of context, 0 if unknown
 	Expires time.Time
 	From    string
 	Note    string       // extra per-server detail, e.g. kv-cache use
@@ -84,6 +89,10 @@ func (s *Scanner) Scan() (rows []Row, alive []string, ollErr error) {
 			if m.Size > 0 {
 				cpu = int((m.Size - m.SizeVRAM) * 100 / m.Size)
 			}
+			var sh ollama.Shape
+			if m.Runner != "mlx" { // mlx models' metadata comes from config.json, not a gguf
+				sh = oll.Shape(m.Name, m.Digest)
+			}
 			rows = append(rows, Row{
 				Name:    m.Name,
 				Size:    m.Details.ParameterSize,
@@ -91,6 +100,9 @@ func (s *Scanner) Scan() (rows []Row, alive []string, ollErr error) {
 				VRAM:    m.SizeVRAM,
 				CPU:     cpu,
 				Ctx:     m.ContextLength,
+				CtxMax:  sh.Max,
+				Mem:     m.Size,
+				KV:      perTok(sh.KV),
 				Expires: m.ExpiresAt,
 				From:    from,
 				Base:    HostPort(oll.Host()),
@@ -140,6 +152,27 @@ func (s *Scanner) Scan() (rows []Row, alive []string, ollErr error) {
 		rows = append(rows, withBase(r, s.sglang)...)
 	}
 	return rows, alive, ollErr
+}
+
+// perTok is what one more token of context costs Ollama: the KV cache
+// for every parallel slot, plus ~1/16 for the compute buffer (measured on
+// qwen3 at 1 and 6 slots).
+// ponytail: Ollama doesn't report its cache type or slot count, so this
+// reads the env vars it reads. Right when mtop runs beside Ollama with the
+// same env; off by that factor for a remote host or a systemd unit.
+func perTok(kv int64) int64 {
+	if kv == 0 {
+		return 0
+	}
+	q := kv
+	switch os.Getenv("OLLAMA_KV_CACHE_TYPE") {
+	case "q8_0":
+		q = kv * 34 / 64 // 34-byte blocks of 32, vs 2 bytes an element
+	case "q4_0":
+		q = kv * 18 / 64
+	}
+	n, _ := strconv.Atoi(os.Getenv("OLLAMA_NUM_PARALLEL"))
+	return q*int64(max(n, 1)) + kv/16
 }
 
 // OnDisk is how many models ollama has pulled locally, summed across
