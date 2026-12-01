@@ -13,32 +13,37 @@ import (
 // llama-server with it, and a load that eats into it spills layers to CPU.
 const fitMargin = 1 << 30
 
-// freeVRAM is free memory summed over the GPUs, 0 when unknown or when
-// it's Apple unified memory, where "fits on GPU" means something else.
-func freeVRAM(gs []gpu.Stats) int64 {
-	var free int64
+// freeVRAM is free memory summed over the GPUs, less the margin on each.
+// Not ok with no GPU memory figures, or on Apple unified memory, where
+// "fits on GPU" means something else.
+// ponytail: sums every card it reads, CUDA_VISIBLE_DEVICES and all.
+func freeVRAM(gs []gpu.Stats) (free int64, ok bool) {
 	for _, g := range gs {
-		if g.MemTotal <= 0 || strings.HasPrefix(g.Name, "Apple") {
-			return 0
+		if strings.HasPrefix(g.Name, "Apple") {
+			return 0, false
+		}
+		if g.MemTotal <= 0 {
+			continue
 		}
 		free += int64(g.MemTotal-g.MemUsed)<<20 - fitMargin
+		ok = true
 	}
-	return free
+	return free, ok
 }
 
 // fit is the largest context r could load with and stay all on GPU,
 // capped at its trained context. Reloading frees r's own cache, which the
 // current ctx already accounts for; the part on CPU has to find room.
 // 0 when unknown, -1 when not even a small context fits.
-func fit(r sources.Row, free int64) int {
-	if r.KV <= 0 || r.Ctx <= 0 || r.Mem <= 0 || free == 0 {
+func fit(r sources.Row, free int64, ok bool) int {
+	if r.KV <= 0 || r.Ctx <= 0 || r.Mem <= 0 || !ok {
 		return 0
 	}
-	n := int64(r.Ctx) + (free-(r.Mem-r.VRAM))/r.KV
+	n := int64(r.Ctx) + (free-max(r.Mem-r.VRAM, 0))/r.KV
 	if r.CtxMax > 0 {
 		n = min(n, int64(r.CtxMax))
 	}
-	if n < 2048 {
+	if n < 2048 && (r.CtxMax == 0 || n < int64(r.CtxMax)) {
 		return -1
 	}
 	return int(n)
@@ -50,7 +55,8 @@ func (a *App) fitFor(i int) int {
 	if i < 0 || i >= len(a.rows) {
 		return 0
 	}
-	return fit(a.rows[i], freeVRAM(a.gpus))
+	free, ok := freeVRAM(a.gpus)
+	return fit(a.rows[i], free, ok)
 }
 
 // fitLine is the selected row's context fit under the models table. Empty

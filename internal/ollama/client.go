@@ -11,9 +11,10 @@ import (
 )
 
 type Client struct {
-	base   string
-	hc     *http.Client
-	shapes map[string]Shape // by name@digest
+	base       string
+	hc         *http.Client
+	shapes     map[string]Shape     // by name@digest
+	showFailed map[string]time.Time // when /api/show last failed, by name@digest
 }
 
 func New(base string) *Client {

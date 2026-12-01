@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func info(t *testing.T, js string) map[string]any {
@@ -48,6 +49,10 @@ func TestShapeOf(t *testing.T) {
 			"lfm2.attention.key_length":64,"lfm2.attention.value_length":64}`, 8 * 128 * 2, 0},
 		{"qwen3next, every 4th layer has attention", `{"general.architecture":"qwen3next","qwen3next.block_count":8,"qwen3next.full_attention_interval":4,
 			"qwen3next.attention.head_count_kv":2,"qwen3next.attention.key_length":256,"qwen3next.attention.value_length":256}`, 2 * 2 * 512 * 2, 0},
+		{"per-layer kv heads shorter than the layers", `{"general.architecture":"x","x.block_count":4,"x.attention.head_count_kv":[8,8],
+			"x.attention.key_length":64,"x.attention.value_length":64}`, 0, 0},
+		{"gpt-oss, upstream arch name", `{"general.architecture":"gpt-oss","gpt-oss.block_count":24,"gpt-oss.attention.head_count_kv":8,
+			"gpt-oss.attention.key_length":64,"gpt-oss.attention.value_length":64,"gpt-oss.attention.sliding_window":128}`, 12 * 8 * 128 * 2, 0},
 		{"not enough to go on", `{"general.architecture":"x","x.context_length":8192}`, 0, 8192},
 	}
 	for _, tt := range tests {
@@ -77,6 +82,10 @@ func TestShapeCachedByDigest(t *testing.T) {
 		t.Fatalf("failed call gave %+v", s)
 	}
 	fail = false
+	if c.Shape("m", "d1"); calls != 1 {
+		t.Fatalf("%d calls: a failure should wait before the next try", calls)
+	}
+	c.showFailed["m@d1"] = time.Now().Add(-showRetry)
 	for range 3 {
 		if s := c.Shape("m", "d1"); s.KV != 16 {
 			t.Fatalf("got %+v", s)
@@ -84,6 +93,6 @@ func TestShapeCachedByDigest(t *testing.T) {
 	}
 	c.Shape("m", "d2") // re-pulled model, new digest
 	if calls != 3 {
-		t.Fatalf("%d calls, want 3: the failure is retried, then one per digest", calls)
+		t.Fatalf("%d calls, want 3: the retry, then one per digest", calls)
 	}
 }

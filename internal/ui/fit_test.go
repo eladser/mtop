@@ -11,13 +11,18 @@ import (
 
 const mib = 1 << 20
 
+func fitOn(r sources.Row, gs []gpu.Stats) int {
+	free, ok := freeVRAM(gs)
+	return fit(r, free, ok)
+}
+
 // qwen3:0.6b on a 5090 under Ollama 0.32.13 with OLLAMA_NUM_PARALLEL=8:
 // at ctx 40960 it was 24% on CPU. Reloaded at 29423 and 32495 it was all on
 // GPU, at 36591 14% on CPU again. The fit has to land below the spill.
 func TestFitMeasured(t *testing.T) {
 	r := sources.Row{Ctx: 40960, CtxMax: 40960, Mem: 38650 * mib, VRAM: 29346 * mib, CPU: 24, KV: 114688*8 + 114688/16}
 	g := []gpu.Stats{{Name: "NVIDIA GeForce RTX 5090", MemTotal: 32607, MemUsed: 31878}}
-	n := fit(r, freeVRAM(g))
+	n := fitOn(r, g)
 	if n < 29423 || n >= 36591 {
 		t.Fatalf("fit %d, want at least 29423 (fit on GPU) and under 36591 (spilled)", n)
 	}
@@ -40,12 +45,23 @@ func TestFit(t *testing.T) {
 		{"no kv", sources.Row{Ctx: 4096, Mem: 1, VRAM: 1}, g(24576, 0), 0},
 		{"no gpu stats", q, nil, 0},
 		{"apple unified memory", q, []gpu.Stats{{Name: "Apple Silicon (unified memory)", MemTotal: 65536, MemUsed: 1000}}, 0},
+		// 2048-1024 free on one, 1024-1024 on the other: 1024 MiB at 1 MiB a token
 		{"two gpus add up, a margin each", sources.Row{Ctx: 1024, Mem: 1 << 30, VRAM: 1 << 30, KV: 1 << 20},
-			[]gpu.Stats{{MemTotal: 4096, MemUsed: 2048}, {MemTotal: 4096, MemUsed: 3072}}, 1024 + 2048 - 2048 + 1024 - 1024 + 1024},
+			[]gpu.Stats{{MemTotal: 4096, MemUsed: 2048}, {MemTotal: 4096, MemUsed: 3072}}, 2048},
+		// one card under its margin takes room from the other
+		{"a gpu under its margin", sources.Row{Ctx: 4096, Mem: 1 << 30, VRAM: 1 << 30, KV: 1 << 20},
+			[]gpu.Stats{{MemTotal: 4096, MemUsed: 1024}, {MemTotal: 4096, MemUsed: 3584}}, 4096 + 2048 - 512},
+		{"free adds up to exactly 0 is still known", sources.Row{Ctx: 4096, Mem: 1 << 30, VRAM: 1 << 30, KV: 1 << 20},
+			[]gpu.Stats{{MemTotal: 4096, MemUsed: 3072}}, 4096},
+		{"a gpu with no memory figure is skipped", q, []gpu.Stats{{Name: "igpu"}, {Name: "GPU", MemTotal: 24576, MemUsed: 4000}}, 40960},
+		{"vram over size doesn't add room", sources.Row{Ctx: 4096, Mem: 1 << 30, VRAM: 2 << 30, KV: 1 << 20},
+			[]gpu.Stats{{MemTotal: 4096, MemUsed: 3072}}, 4096},
+		{"trained context under 2k, all of it fits", sources.Row{Ctx: 1024, CtxMax: 1024, Mem: 1 << 30, VRAM: 1 << 30, KV: 1 << 20},
+			[]gpu.Stats{{MemTotal: 8192, MemUsed: 1024}}, 1024},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := fit(tt.r, freeVRAM(tt.gs)); got != tt.want {
+			if got := fitOn(tt.r, tt.gs); got != tt.want {
 				t.Fatalf("fit = %d, want %d", got, tt.want)
 			}
 		})

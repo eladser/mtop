@@ -841,3 +841,65 @@ func TestRouterKeepsLastMetricsOnProbeFailure(t *testing.T) {
 		t.Fatalf("recovery: %+v", r)
 	}
 }
+
+func TestPerTok(t *testing.T) {
+	tests := []struct {
+		kvType, parallel string
+		want             int64
+	}{
+		{"", "", 1024 + 64},
+		{"f16", "1", 1024 + 64},
+		{"q8_0", "", 544 + 64},
+		{"q4_0", "", 288 + 64},
+		{"", "4", 4*1024 + 64},
+		{"q8_0", "2", 2*544 + 64},
+		{"", "junk", 1024 + 64},
+	}
+	for _, tt := range tests {
+		t.Setenv("OLLAMA_KV_CACHE_TYPE", tt.kvType)
+		t.Setenv("OLLAMA_NUM_PARALLEL", tt.parallel)
+		if got := perTok(1024); got != tt.want {
+			t.Errorf("type %q parallel %q: %d, want %d", tt.kvType, tt.parallel, got, tt.want)
+		}
+	}
+	if perTok(0) != 0 {
+		t.Error("unknown kv should stay unknown")
+	}
+}
+
+func TestLocal(t *testing.T) {
+	for hp, want := range map[string]bool{
+		"127.0.0.1:11434": true, "localhost:11434": true, "[::1]:11434": true, "0.0.0.0:11434": true,
+		"10.0.0.5:11434": false, "gpu-box:11434": false, "localhost": true,
+	} {
+		if local(hp) != want {
+			t.Errorf("local(%q) = %v", hp, !want)
+		}
+	}
+}
+
+func TestScanFitForLocalOllama(t *testing.T) {
+	shows := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/ps":
+			w.Write([]byte(`{"models":[{"name":"q","digest":"d","size":2000,"size_vram":2000,"context_length":4096,"details":{}}]}`))
+		case "/api/show":
+			shows++
+			w.Write([]byte(`{"model_info":{"general.architecture":"q","q.block_count":1,"q.attention.head_count_kv":1,"q.attention.key_length":4,"q.attention.value_length":4,"q.context_length":8192}}`))
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("OLLAMA_KV_CACHE_TYPE", "")
+	t.Setenv("OLLAMA_NUM_PARALLEL", "")
+
+	rows, _, _ := New([]*ollama.Client{ollama.New(srv.URL)}, "", "", "", "", "", "").Scan()
+	if len(rows) != 1 || rows[0].KV != 16+1 || rows[0].CtxMax != 8192 || rows[0].Mem != 2000 {
+		t.Fatalf("local row: %+v", rows[0])
+	}
+	// a remote host never gets here; local() is covered on its own above
+	New([]*ollama.Client{ollama.New(srv.URL)}, "", "", "", "", "", "").Scan()
+	if shows != 2 {
+		t.Fatalf("%d /api/show calls, want one per scanner", shows)
+	}
+}

@@ -89,8 +89,10 @@ func (s *Scanner) Scan() (rows []Row, alive []string, ollErr error) {
 			if m.Size > 0 {
 				cpu = int((m.Size - m.SizeVRAM) * 100 / m.Size)
 			}
+			// mlx models' metadata comes from config.json, not a gguf; a remote
+			// box's model isn't on the GPU mtop reads
 			var sh ollama.Shape
-			if m.Runner != "mlx" { // mlx models' metadata comes from config.json, not a gguf
+			if m.Runner != "mlx" && local(HostPort(oll.Host())) {
 				sh = oll.Shape(m.Name, m.Digest)
 			}
 			rows = append(rows, Row{

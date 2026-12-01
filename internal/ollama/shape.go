@@ -1,5 +1,7 @@
 package ollama
 
+import "time"
+
 // Shape is what a model's KV cache costs per token of context, read from
 // the GGUF metadata /api/show returns. KV is 0 when the metadata doesn't
 // say enough to work it out.
@@ -8,21 +10,28 @@ type Shape struct {
 	Max int   // trained context length, 0 if unknown
 }
 
-// Shape asks /api/show once per model digest. Errors aren't cached, so a
-// slow first call is retried on the next poll.
+// showRetry is how long a failed /api/show waits before the next try, so
+// a model it keeps failing on doesn't hold up every poll by the timeout.
+var showRetry = 30 * time.Second
+
+// Shape asks /api/show once per model digest.
 func (c *Client) Shape(name, digest string) Shape {
 	key := name + "@" + digest
 	if s, ok := c.shapes[key]; ok {
 		return s
 	}
+	if t, ok := c.showFailed[key]; ok && time.Since(t) < showRetry {
+		return Shape{}
+	}
+	if c.shapes == nil {
+		c.shapes, c.showFailed = map[string]Shape{}, map[string]time.Time{}
+	}
 	var r struct {
 		Info map[string]any `json:"model_info"`
 	}
 	if err := c.post("/api/show", map[string]string{"model": name}, &r); err != nil {
+		c.showFailed[key] = time.Now()
 		return Shape{}
-	}
-	if c.shapes == nil {
-		c.shapes = map[string]Shape{}
 	}
 	s := shapeOf(r.Info)
 	c.shapes[key] = s
@@ -56,6 +65,9 @@ func shapeOf(mi map[string]any) Shape {
 	kvh := get("attention.head_count_kv")
 	if kvh == nil {
 		kvh = get("attention.head_count")
+	}
+	if arr, ok := kvh.([]any); ok && int64(len(arr)) < layers {
+		return s // layers past the end would count as free
 	}
 	// Windowed layers stop growing past the window, so they don't count.
 	// An arch with a window we don't know the layout of counts every
