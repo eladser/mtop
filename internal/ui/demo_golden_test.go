@@ -89,12 +89,12 @@ func widest(s string) int {
 
 func TestGoldenDemo(t *testing.T) {
 	t.Setenv("MTOP_GPU", "apple")
-	// 24s: 8b decoding on a throttled card, 32b selected with its cpu verdict
+	// 24s: llama3.1:8b decoding on a throttled card, qwen3:8b selected with its cpu verdict and fit
 	a := demoAt(t, 24*time.Second, 100, 30, 2)
 	got := stripANSI(a.View().Content)
 	checkGolden(t, "view_demo.golden", got)
-	for _, want := range []string{"MODELS  7 on disk  DEMO", "GPU  DEMO", "Simulated GPU (24 GB)", "hw thermal slowdown",
-		"↳ 38% of model on CPU", "▶", "DEMO: simulated data, no server or GPU needed · q quit"} {
+	for _, want := range []string{"MODELS  7 on disk  DEMO", "GPU  DEMO", "Simulated GPU (16 GB)", "hw thermal slowdown",
+		"↳ 38% of model on CPU · fits at ctx 16k", "▶", "DEMO: simulated data, no server or GPU needed · q quit"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("demo view lacks %q", want)
 		}

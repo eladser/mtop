@@ -11,8 +11,10 @@ import (
 )
 
 type Client struct {
-	base string
-	hc   *http.Client
+	base       string
+	hc         *http.Client
+	shapes     map[string]Shape     // by name@digest
+	showFailed map[string]time.Time // when /api/show last failed, by name@digest
 }
 
 func New(base string) *Client {
@@ -36,6 +38,8 @@ type Model struct {
 	ExpiresAt     time.Time `json:"expires_at"`
 	Details       Details   `json:"details"`
 	ContextLength int       `json:"context_length"` // undocumented, but /api/ps sends it
+	Digest        string    `json:"digest"`
+	Runner        string    `json:"runner"` // mlx, ggml or llamacpp, 0.40 and later
 }
 
 type Details struct {
@@ -96,6 +100,22 @@ func (m Model) Overdue() bool {
 
 func (c *Client) get(path string, v any) error {
 	resp, err := c.hc.Get(c.base + path)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("ollama: %s", resp.Status)
+	}
+	return json.NewDecoder(resp.Body).Decode(v)
+}
+
+func (c *Client) post(path string, body, v any) error {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	resp, err := c.hc.Post(c.base+path, "application/json", bytes.NewReader(b))
 	if err != nil {
 		return err
 	}

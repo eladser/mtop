@@ -132,7 +132,7 @@ func TestDemoOpensNoListener(t *testing.T) {
 	if n := conns.Load(); n != 0 {
 		t.Fatalf("demo connected to the configured address %d times", n)
 	}
-	for _, want := range []string{"MODELS", "DEMO: simulated data", "Simulated GPU (24 GB)", "GPU  DEMO", "qwen3:32b"} {
+	for _, want := range []string{"MODELS", "DEMO: simulated data", "Simulated GPU (16 GB)", "GPU  DEMO", "qwen3:8b"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("demo view missing %q:\n%s", want, out)
 		}

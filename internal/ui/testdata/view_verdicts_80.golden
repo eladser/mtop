@@ -1,11 +1,11 @@
 ╭─────────────────────────────────────╮╭─────────────────────────────────────╮
 │ MODELS  7 on disk  DEMO             ││ GPU  DEMO                           │
-│   NAME                   VRAM  TTL… ││ Simulated GPU (24 GB)               │
-│   qwen3:0.6b             1.0G  25m… ││ util 97%  mem 16797/24576 MiB (68%) │
+│   NAME                   VRAM  TTL… ││ Simulated GPU (16 GB)               │
+│   qwen3:0.6b             1.0G  25m… ││ util 97%  mem 15060/16384 MiB (91%) │
 │   llama3.1:8b            5.7G  4m4… ││ 69°C  353W                          │
-│ ! qwen3:32b              8.0G  cpu… ││ util ▁▄▅▅▅▇▄▇▁▁▁▄▄▄▅▄▄▄▁▅▇▇▇  mem   │
-│ ▸ gpt-oss-20b               —  2 r… ││ ▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅             │
-│   2 running · 2 queued · draft 71%  ││ models holding 14.7G of 24.0G       │
+│ ! qwen3:8b               6.2G  cpu… ││ util ▁▄▅▅▅▇▄▇▁▁▁▄▄▄▅▄▄▄▁▅▇▇▇  mem   │
+│ ▸ gpt-oss-20b               —  2 r… ││ ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇             │
+│   2 running · 2 queued · draft 71%  ││ models holding 12.9G of 16.0G       │
 │   ↳ 2 requests queued               │╰─────────────────────────────────────╯
 ╰─────────────────────────────────────╯                                       
 ╭────────────────────────────────────────────────────────────────────────────╮

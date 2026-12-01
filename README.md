@@ -6,7 +6,7 @@
 
 ![demo](docs/img/demo.gif)
 
-One terminal window for whatever you're running locally (Ollama, llama.cpp, LM Studio, vLLM, llama-swap, Lemonade, SGLang). It shows the loaded models and how much VRAM they're sitting on, the GPU, and the requests going through with their tok/s, live while they stream. When a model is slow and mtop can tell why (spilled to CPU, context full, requests queueing), it says so under the models table. Hit `c` to flip the middle pane to per-model stats.
+One terminal window for whatever you're running locally (Ollama, llama.cpp, LM Studio, vLLM, llama-swap, Lemonade, SGLang). It shows the loaded models and how much VRAM they're sitting on, the GPU, and the requests going through with their tok/s, live while they stream. When a model is slow and mtop can tell why (spilled to CPU, context full, requests queueing), it says so under the models table. For Ollama models it also works out how much context still fits on the GPU, from the model's layer shapes and the VRAM that's free right now. Hit `c` to flip the middle pane to per-model stats.
 
 It'll also kick out models that won't leave. Pick one, press `u`, gone. Ollama is supposed to unload idle models on its own and usually does, but every so often `ollama ps` shows something that expired ten minutes ago still parked on 8 gigs. mtop flags those as overdue. `-idle-unload 15m` clears them for you.
 
@@ -112,10 +112,15 @@ Your client is talking to the server directly. Send it through the proxy and the
 Ollama said it'd unload a model by a certain time and didn't. Press `u`, or set `-idle-unload` and stop thinking about it.
 
 **A model row says `cpu 38%`.**
-38% of that model didn't fit in VRAM and runs from system RAM, which is why it's slow. Free some VRAM, pick a smaller quant, or lower `num_ctx`. `cpu` in the VRAM column means it's all on CPU. Ollama and Lemonade report this; llama.cpp and LM Studio don't expose their offload split, so their rows never show it.
+38% of that model didn't fit in VRAM and runs from system RAM, which is why it's slow. Free some VRAM, pick a smaller quant, or lower `num_ctx`. For Ollama models the `↳` line says how far: `38% of model on CPU · fits at ctx 16k` means reload it with `num_ctx` 16384 (or `OLLAMA_CONTEXT_LENGTH`) and it's all on the GPU. `GPU too full` means no context is small enough, the weights themselves don't fit next to what else is loaded. `cpu` in the VRAM column means it's all on CPU. Ollama and Lemonade report this; llama.cpp and LM Studio don't expose their offload split, so their rows never show it.
 
 **There's a `↳` line under the models table.**
 That's mtop's guess at why the selected model is slow: `38% of model on CPU`, `context 94% full`, `prompt cut to fit context`, `3 requests queued`. Other models with a reason get a `!`. Queueing only shows for llama.cpp, vLLM and SGLang, since ollama doesn't say how many requests it's holding. A `hw thermal slowdown` or `hw power brake` line in the GPU pane means the card is throttling itself (NVIDIA only).
+
+**What's `ctx 4k · up to 22k fits on GPU`?**
+The selected Ollama model runs with a 4k context and could load with up to 22k and still sit entirely on the GPU. Ollama picks the context from total VRAM (4k under 23 GB, 32k up to 47 GB, 256k above), so on a 12 or 16 GB card you're often running 4k with room to spare. `full 40k fits` means the model's whole trained context fits. `no room to grow` means it's already at the edge.
+
+mtop works it out from the KV cache each token of context costs (layer and head counts from `/api/show`, with sliding-window, MLA and hybrid models counted properly), the VRAM free right now, and the 1 GB margin llama.cpp keeps free when it places layers. It errs low: on Windows the driver will also evict other apps' VRAM, so a few k more usually fits. Ollama doesn't report its KV cache type or parallel slots, so mtop reads `OLLAMA_KV_CACHE_TYPE` and `OLLAMA_NUM_PARALLEL` from its own environment. If Ollama runs with different values (a systemd unit with its own env, say), the number is off by that factor. An Ollama on another machine gets no fit, since the GPU mtop reads is this one's. llama.cpp, LM Studio and vLLM don't expose what's needed, so their rows don't get a fit either.
 
 **A request says `ctx 97%`.**
 The prompt filled 97% of the model's context window. Ollama quietly drops the oldest part of a prompt that doesn't fit, so from 90% up the model has probably lost the start of the conversation. `ctx over, rejected` means the server refused it outright. Raise the context size or send less.

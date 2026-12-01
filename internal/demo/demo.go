@@ -22,8 +22,8 @@ const Loop = 40 * time.Second
 const (
 	sagFrom, sagTo = 16 * time.Second, 26 * time.Second
 	sagCut         = 0.35
-	gpuName        = "Simulated GPU (24 GB)"
-	gpuMiB         = 24576
+	gpuName        = "Simulated GPU (16 GB)"
+	gpuMiB         = 16384
 	llamaModel     = "gpt-oss-20b"
 )
 
@@ -33,9 +33,10 @@ type model struct {
 }
 
 var models = []model{
-	{sources.Row{Name: "qwen3:0.6b", Size: "0.6b", Quant: "Q4_K_M", VRAM: 1 << 30, Ctx: 8192}, 25 * time.Minute},
-	{sources.Row{Name: "llama3.1:8b", Size: "8b", Quant: "Q4_K_M", VRAM: 6120328396, Ctx: 8192}, 4*time.Minute + 40*time.Second},
-	{sources.Row{Name: "qwen3:32b", Size: "32b", Quant: "Q4_K_M", VRAM: 8 << 30, CPU: 38, Ctx: 4096}, 4*time.Minute + 12*time.Second},
+	{sources.Row{Name: "qwen3:0.6b", Size: "0.6b", Quant: "Q4_K_M", VRAM: 1 << 30, Mem: 1 << 30, Ctx: 8192, CtxMax: 40960, KV: 121856}, 25 * time.Minute},
+	{sources.Row{Name: "llama3.1:8b", Size: "8b", Quant: "Q4_K_M", VRAM: 6120328396, Mem: 6120328396, Ctx: 8192, CtxMax: 131072, KV: 139264}, 4*time.Minute + 40*time.Second},
+	// context raised to the max, so 38% spills to CPU; at 16k it all fits
+	{sources.Row{Name: "qwen3:8b", Size: "8b", Quant: "Q4_K_M", VRAM: 6400 << 20, Mem: 6400 << 20 * 100 / 62, CPU: 38, Ctx: 40960, CtxMax: 40960, KV: 156672}, 4*time.Minute + 12*time.Second},
 	{sources.Row{Name: llamaModel, Size: "32k ctx", Quant: "MXFP4", Ctx: 32768, Slots: 2, Alias: llamaModel}, 0},
 }
 
@@ -55,9 +56,9 @@ const ollamaChat, openaiChat = "/api/chat", "/v1/chat/completions"
 var script = []req{
 	{model: "llama3.1:8b", path: ollamaChat, at: 1000 * time.Millisecond, ttft: 400 * time.Millisecond, rate: 62, toks: 220, prompt: 310, sags: true,
 		text: [3]string{"Summarize the main differences between TCP and UDP for a junior engineer.", "", "TCP sets up a connection, numbers every byte and retransmits what gets lost. UDP just sends datagrams and moves on. Use TCP when order and delivery matter, UDP when latency does: voice, games, DNS lookups."}},
-	{model: "qwen3:32b", path: ollamaChat, at: 3 * time.Second, ttft: 2100 * time.Millisecond, rate: 9, toks: 60, prompt: 420,
+	{model: "qwen3:8b", path: ollamaChat, at: 3 * time.Second, ttft: 2100 * time.Millisecond, rate: 9, toks: 60, prompt: 420,
 		text: [3]string{"Write a regex that matches ISO 8601 dates like 2026-11-17.", "Four digit year, dash, two digit month, dash, two digit day. Validating the month and day ranges is a bonus.", `\b\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b`}},
-	{model: "qwen3:32b", path: ollamaChat, at: 4600 * time.Millisecond, ttft: 2300 * time.Millisecond, rate: 9, toks: 10, prompt: 3980,
+	{model: "qwen3:8b", path: ollamaChat, at: 4600 * time.Millisecond, ttft: 2300 * time.Millisecond, rate: 9, toks: 10, prompt: 3980,
 		text: [3]string{"(a pasted log file, 3980 tokens)\n\nWhat is the first error in this log?", "", "The first error is at 03:14:07, a refused connection to the cache host."}},
 	{model: "qwen3:0.6b", path: ollamaChat, at: 10 * time.Second, ttft: 150 * time.Millisecond, rate: 95, toks: 45, prompt: 60,
 		text: [3]string{"Give this commit a one-line message: renamed the retry flag", "", "rename retry flag to max-retries"}},
@@ -244,7 +245,7 @@ func (s *Sim) Read() ([]gpu.Stats, error) {
 	for _, r := range s.visible(models, c) {
 		g.MemUsed += int(r.VRAM >> 20)
 	}
-	g.MemUsed += 1800 + int(80*jitter(int64(e/time.Second)+99)) // context buffers
+	g.MemUsed += 1800 // context buffers; steady, so the fit lines are
 	return []gpu.Stats{g}, nil
 }
 

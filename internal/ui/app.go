@@ -308,6 +308,9 @@ func (a *App) reqRows() int {
 	if a.verdictLine(lineW) != "" {
 		models++
 	}
+	if a.fitLine(lineW) != "" {
+		models++
+	}
 	gpus := len(a.gpus)*2 + 1 + a.throttleLines() // header+rows vs name+stats per gpu
 	free := a.h - max(models, gpus) - 13
 	return min(max(free, 4), 30)
@@ -480,6 +483,9 @@ func (a *App) modelsPane(w int) string {
 		if l := a.verdictLine(lineW); l != "" {
 			v, _ := a.verdictFor(a.sel)
 			b.WriteString("\n" + verdictStyle(v.Level).Render(l))
+		}
+		if l := a.fitLine(lineW); l != "" {
+			b.WriteString("\n" + dimSt.Render(l))
 		}
 	}
 	return b.String()
