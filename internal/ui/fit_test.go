@@ -75,6 +75,8 @@ func TestFitLines(t *testing.T) {
 		{Name: "qwen3:32b", From: "ollama", Ctx: 32768, CtxMax: 40960, Mem: 28 << 30, VRAM: 17 << 30, CPU: 39, KV: 278528},
 		{Name: "qwen3:0.6b", From: "ollama", Ctx: 4096, CtxMax: 32768, Mem: 1 << 30, VRAM: 1 << 30, KV: 121856},
 		{Name: "gpt-oss-20b", From: "llama.cpp", Ctx: 32768},
+		// llama.cpp --fit loads at the full trained context when it fits
+		{Name: "qwen3-0.6b", From: "llama.cpp", Ctx: 40960, CtxMax: 40960, Mem: 5 << 30, VRAM: 5 << 30, KV: 114688},
 	}
 	a := &App{rows: rows, gpus: gs, verdicts: map[string]verdict.Verdict{
 		rowKey(rows[1]): {Kind: verdict.CPU, Level: verdict.Red, Text: "39% of model on CPU"},
@@ -87,6 +89,7 @@ func TestFitLines(t *testing.T) {
 		{1, "", "  ↳ 39% of model on CPU · fits at ctx 3k"},
 		{2, "  ctx 4k · full 32k fits on GPU", ""},
 		{3, "", ""},
+		{4, "  ctx 40k · full 40k fits on GPU", ""},
 	}
 	for _, tt := range tests {
 		a.sel = tt.sel
