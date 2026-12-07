@@ -70,7 +70,8 @@ func (p *Proxy) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// an empty Host can't come from a browser (they always send one),
 		// so it's some plain client; let it through
-		if r.Host != "" && !p.ok(hostname(r.Host)) {
+		h := hostname(r.Host)
+		if r.Host != "" && !p.ok(h) && !(containerHosts[h] && r.URL.Path == "/metrics") {
 			http.Error(w, "blocked: unexpected host", http.StatusForbidden)
 			return
 		}
@@ -84,6 +85,10 @@ func (p *Proxy) guard(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// Prometheus in a Docker Desktop or Podman container reaches the host by
+// one of these names. No web page can claim them, and they only get /metrics.
+var containerHosts = map[string]bool{"host.docker.internal": true, "host.containers.internal": true}
 
 // ok allows loopback and whatever host the proxy was told to listen on
 // (so an intentional lan bind still works for its own address).

@@ -5,6 +5,7 @@
 ### Added
 - `/metrics` has `# HELP` and `# TYPE` lines, a `mtop_tokens_in_total` counter for prompt tokens, and `mtop_ttft_seconds`, time to first token per model (p50, p95, sum and count).
 - GPU metrics carry an `index` label next to `gpu`, so two identical cards no longer collide on one series.
+- A Grafana dashboard, `docs/grafana/mtop.json`: GPU stats, decode tok/s and time to first token per model, request and token rates, tokens per joule, CPU offload and context overflows, with data source, instance and model pickers. Import it from Dashboards → New → Import.
 
 ### Changed
 - `mtop_tok_per_s` is per model (`model` label) and has `_sum` and `_count`, so `rate(mtop_tok_per_s_sum[5m]) / rate(mtop_tok_per_s_count[5m])` gives the mean over any window. The global quantile lines without a model are gone.
@@ -14,6 +15,7 @@
 ### Fixed
 - `mtop_requests_total` and `mtop_tokens_out_total` were counted from the last 256 requests, so they stalled or dropped once the buffer was full and Grafana's `rate()` read each drop as a counter reset. They count every request since mtop started now. Requests loaded with `-history` don't count.
 - GPU temperature read 0°C on NVIDIA driver 621, whose `nvidia-smi` prints it with decimals (`34.91`), so the temperature alert never fired.
+- Prometheus running in Docker Desktop or Podman got a 403 from `/metrics`, because the proxy only accepts a loopback Host to stop DNS rebinding. `host.docker.internal` and `host.containers.internal` now reach `/metrics`, and nothing else.
 
 ## 1.7.0 (2026-12-02)
 
