@@ -903,3 +903,36 @@ func TestScanFitForLocalOllama(t *testing.T) {
 		t.Fatalf("%d /api/show calls, want one per scanner", shows)
 	}
 }
+
+// ollama#3144 and #17694 ask for the prefix-cache hit rate
+func TestScanVllmPrefixCache(t *testing.T) {
+	body := `vllm:kv_cache_usage_perc{engine="0",model_name="m"} 0.5
+vllm:num_requests_running{engine="0",model_name="m"} 1
+vllm:prefix_cache_queries_total{engine="0",model_name="m"} 4000
+vllm:prefix_cache_hits_total{engine="0",model_name="m"} 3000
+`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, body) }))
+	defer srv.Close()
+
+	rows, _ := New(nil, "", "", srv.URL, "", "", "").scanVllm()
+	if len(rows) != 1 || !strings.HasSuffix(rows[0].Note, " · prefix 75%") {
+		t.Fatalf("want prefix 75%%: %+v", rows)
+	}
+}
+
+func TestScanSglangPrefixCache(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/get_model_info":
+			w.Write([]byte(`{"model_path":"/models/m"}`))
+		case "/metrics":
+			io.WriteString(w, `sglang:token_usage 0.4`+"\n"+`sglang:cache_hit_rate{engine_type="unified",model_name="m",tp_rank="0"} 0.825`+"\n")
+		}
+	}))
+	defer srv.Close()
+
+	rows, _ := New(nil, "", "", "", "", "", srv.URL).scanSglang()
+	if len(rows) != 1 || !strings.HasSuffix(rows[0].Note, " · prefix 82%") {
+		t.Fatalf("want prefix 82%%: %+v", rows)
+	}
+}
