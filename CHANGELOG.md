@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.0 (2026-12-07)
 
 ### Added
 - `/metrics` has `# HELP` and `# TYPE` lines, a `mtop_tokens_in_total` counter for prompt tokens, and `mtop_ttft_seconds`, time to first token per model (p50, p95, sum and count).
