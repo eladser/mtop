@@ -936,3 +936,35 @@ func TestScanSglangPrefixCache(t *testing.T) {
 		t.Fatalf("want prefix 82%%: %+v", rows)
 	}
 }
+
+// /models from llama-server b13044 with --models-memory-margin, qwen3 0.6B
+// loaded at its full 40k (Vulkan, RTX 5090). The host's 87 MB is token
+// embeddings, which stay on the CPU even with every layer on the GPU.
+const routerMemModels = `{"data":[{"id":"qwen3-0.6b","path":"/m/qwen3.gguf","status":{"value":"loaded"},"context_length":40960,
+"memory":{"status":"measured",
+"min":{"n_ctx":4096,"devices":[{"kind":"device","name":"Vulkan0","model":429173760,"context":469762048,"compute":328024064},{"kind":"host","name":"Host","model":87515136,"context":0,"compute":12668928}]},
+"max":{"n_ctx":40960,"devices":[{"kind":"device","name":"Vulkan0","model":429173760,"context":4697620480,"compute":362168320},{"kind":"host","name":"Host","model":87515136,"context":0,"compute":51007488}]},
+"effective":{"n_ctx":40960,"devices":[{"kind":"device","name":"Vulkan0","model":429173760,"context":4697620480,"compute":65681424},{"kind":"host","name":"Host","model":87515136,"context":0,"compute":51005536}]}}}]}`
+
+func TestScanLlamacppRouterMemory(t *testing.T) {
+	lcpp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/models":
+			io.WriteString(w, routerMemModels)
+		case r.URL.Path == "/props" && r.URL.Query().Get("model") == "":
+			io.WriteString(w, `{"role":"router","model_path":"none"}`)
+		case r.URL.Path == "/props":
+			io.WriteString(w, `{"total_slots":4,"default_generation_settings":{"n_ctx":40960}}`)
+		}
+	}))
+	defer lcpp.Close()
+
+	rows, _ := New(nil, lcpp.URL, "", "", "", "", "").scanLlamacpp()
+	if len(rows) != 1 {
+		t.Fatalf("rows: %+v", rows)
+	}
+	r := rows[0]
+	if r.KV != 114688 || r.CtxMax != 40960 || r.Ctx != 40960 || r.VRAM != 429173760+4697620480+65681424 || r.Mem != r.VRAM {
+		t.Fatalf("bad fit fields: KV=%d CtxMax=%d Ctx=%d VRAM=%d Mem=%d", r.KV, r.CtxMax, r.Ctx, r.VRAM, r.Mem)
+	}
+}

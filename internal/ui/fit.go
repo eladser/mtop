@@ -71,10 +71,10 @@ func (a *App) fitLine(lineW int) string {
 	switch {
 	case r.CPU > 0: // a sliver on CPU, under the verdict's 10%
 		s += strings.TrimPrefix(a.cpuFit(), " · ")
+	case r.CtxMax > 0 && n >= r.CtxMax: // before no-room: already at full context isn't a full GPU
+		s += "full " + kTok(n) + " fits on GPU"
 	case n <= r.Ctx:
 		s += "no room to grow on GPU"
-	case r.CtxMax > 0 && n >= r.CtxMax:
-		s += "full " + kTok(n) + " fits on GPU"
 	default:
 		s += "up to " + kTok(n) + " fits on GPU"
 	}

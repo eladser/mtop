@@ -7,8 +7,10 @@
 - GPU metrics carry an `index` label next to `gpu`, so two identical cards no longer collide on one series.
 - A Grafana dashboard, `docs/grafana/mtop.json`: GPU stats, decode tok/s and time to first token per model, request and token rates, tokens per joule, CPU offload and context overflows, with data source, instance and model pickers. Import it from Dashboards → New → Import.
 - vLLM and SGLang rows show the prefix cache hit rate (`· prefix 73%`): vLLM's since the server started, from `vllm:prefix_cache_hits` over `vllm:prefix_cache_queries`, SGLang's from `sglang:cache_hit_rate`.
+- The context fit line for models on a llama.cpp router started with `--models-memory-margin` (llama.cpp b11930 and later), and their VRAM in the models table. The router measures each model's memory at two context sizes; the difference gives what a token of context costs, and the trained context comes from `/models`. Tested with llama-server b13044 on an RTX 5090: qwen3 0.6B came out at 114,688 bytes a token, which is what its 28 layers and 8 KV heads cost in f16.
 
 ### Changed
+- A model already at its full trained context reads `full 40k fits on GPU` instead of `no room to grow on GPU`. llama.cpp's `--fit` loads models that way whenever they fit.
 - `mtop_tok_per_s` is per model (`model` label) and has `_sum` and `_count`, so `rate(mtop_tok_per_s_sum[5m]) / rate(mtop_tok_per_s_count[5m])` gives the mean over any window. The global quantile lines without a model are gone.
 - `mtop_ctx_overflow_total` lists every model mtop has seen, at 0 until one overflows, so `rate()` catches the first overflow.
 - GPU temperature and power are left out where the platform can't read them, instead of showing -1.

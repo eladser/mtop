@@ -111,6 +111,10 @@ func (s *Scanner) scanLlamacppRouter() ([]Row, bool) {
 			Status  struct {
 				Value string `json:"value"`
 			} `json:"status"`
+			CtxTrain int `json:"context_length"`
+			Memory   struct {
+				Min, Max, Effective *memSnap
+			} `json:"memory"`
 		} `json:"data"`
 	}
 	if s.getJSON(s.llamacpp+"/models", &resp) != nil {
@@ -140,9 +144,49 @@ func (s *Scanner) scanLlamacppRouter() ([]Row, bool) {
 				row.Size = fmt.Sprintf("%dk ctx", row.Ctx/1024)
 			}
 		}
+		row.CtxMax = m.CtxTrain
+		if hi := m.Memory.Effective; hi != nil && hi.NCtx > 0 {
+			var c1 int64
+			row.VRAM, c1 = hi.gpu()
+			// ponytail: the host entry holds token embeddings even with every
+			// layer on the GPU, so it's left out; a hand-set low -ngl reads as all-GPU
+			row.Mem = row.VRAM
+			row.KV = c1 / int64(hi.NCtx) // upper bound, a sliding-window cache has a fixed part
+			for _, lo := range []*memSnap{m.Memory.Min, m.Memory.Max} {
+				if lo != nil && lo.NCtx != hi.NCtx {
+					_, c0 := lo.gpu()
+					row.KV = (c1 - c0) / int64(hi.NCtx-lo.NCtx)
+					break
+				}
+			}
+		}
 		s.routerMetrics(&row, m.ID, s.llamacpp+"/metrics"+q)
 		rows = append(rows, row)
 	}
 	// router is up even when nothing is loaded yet; don't fall back to a phantom row
 	return rows, true
+}
+
+// memSnap is one memory measurement a llama.cpp router makes per model
+// with --models-memory-margin (llama.cpp #21231): bytes per device at a
+// context size. min is at --fit-ctx, effective is the loaded instance.
+type memSnap struct {
+	NCtx    int `json:"n_ctx"`
+	Devices []struct {
+		Kind    string `json:"kind"`
+		Model   int64  `json:"model"`
+		Context int64  `json:"context"`
+		Compute int64  `json:"compute"`
+	} `json:"devices"`
+}
+
+// gpu sums the GPU devices: everything, and the KV cache alone.
+func (m *memSnap) gpu() (all, ctx int64) {
+	for _, d := range m.Devices {
+		if d.Kind == "device" {
+			all += d.Model + d.Context + d.Compute
+			ctx += d.Context
+		}
+	}
+	return all, ctx
 }
