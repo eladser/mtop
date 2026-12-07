@@ -47,6 +47,8 @@ A request still streaming sits at the top of the pane with a `▶`: how long it'
 
 The same port answers `/metrics` in prometheus format: requests, prompt and output tokens, tok/s and time to first token per model, CPU offload, context overflows and the GPU gauges. [docs/grafana/mtop.json](docs/grafana/mtop.json) is a Grafana dashboard for it (Dashboards → New → Import). Prometheus in Docker Desktop or Podman scrapes `host.docker.internal:4321` (or `host.containers.internal:4321`); on Linux run it with `network_mode: host` and scrape `127.0.0.1:4321`.
 
+![mtop's Grafana dashboard](docs/img/grafana.png)
+
 ## Keys
 
 | key | does |
