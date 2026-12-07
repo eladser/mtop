@@ -2,6 +2,9 @@ package proxy
 
 import (
 	"fmt"
+	"maps"
+	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -63,19 +66,28 @@ type GPUSample struct {
 	Power             float64
 }
 
+// totals only ever grow, so the /metrics counters don't drop when the
+// request buffer rolls over (rate() reads a drop as a counter reset).
+// Preloaded history isn't counted: counters start at zero with mtop.
+type totals struct {
+	reqs, in, out, overflow int
+	tokSum, ttftSum         float64
+	ttftN                   int
+}
+
 // Store keeps the last N proxied requests, newest first.
 type Store struct {
-	mu       sync.Mutex
-	reqs     []Request
-	gpus     []GPUSample
-	models   []ModelInfo
-	overflow map[string]int // requests recorded as over context, per model
-	max      int
-	err      error
-	onAdd    func(Request)
-	flights  map[uint64]*Live
-	nextID   uint64
-	now      func() time.Time // test hook, nil means time.Now
+	mu      sync.Mutex
+	reqs    []Request
+	gpus    []GPUSample
+	models  []ModelInfo
+	totals  map[string]*totals // per model, since start
+	max     int
+	err     error
+	onAdd   func(Request)
+	flights map[uint64]*Live
+	nextID  uint64
+	now     func() time.Time // test hook, nil means time.Now
 }
 
 // SetNow swaps the clock Flights uses for its leak guard. For tests that
@@ -88,7 +100,7 @@ func (s *Store) SetNow(f func() time.Time) {
 
 func NewStore(max int) *Store {
 
-	return &Store{max: max, overflow: map[string]int{}}
+	return &Store{max: max, totals: map[string]*totals{}}
 }
 
 func (s *Store) Add(r Request) {
@@ -106,8 +118,21 @@ func (s *Store) addLocked(r Request) func(Request) {
 	if len(s.reqs) > s.max {
 		s.reqs = s.reqs[:s.max]
 	}
+	t := s.totals[r.Model]
+	if t == nil {
+		t = &totals{}
+		s.totals[r.Model] = t
+	}
+	t.reqs++
+	t.in += r.PromptTk
+	t.out += r.OutTk
+	t.tokSum += r.TokSec
+	if r.TTFT > 0 {
+		t.ttftSum += r.TTFT.Seconds()
+		t.ttftN++
+	}
 	if r.Overflowed() {
-		s.overflow[r.Model]++
+		t.overflow++
 	}
 	return s.onAdd
 }
@@ -270,47 +295,87 @@ func pct(sorted []float64, q float64) float64 {
 }
 
 // PromText renders what the proxy has seen in prometheus exposition
-// format, served at /metrics on the proxy port. One snapshot so the
-// per-model lines and the percentiles describe the same set of requests.
+// format, served at /metrics on the proxy port. Counters and summary
+// sums run since mtop started; quantiles and averages cover the request
+// buffer, taken in one snapshot so they describe the same requests.
 func (s *Store) PromText() string {
 	s.mu.Lock()
 	reqs := make([]Request, len(s.reqs))
 	copy(reqs, s.reqs)
 	gpus := s.gpus
 	models := s.models
-	overflow := make(map[string]int, len(s.overflow))
-	for k, v := range s.overflow {
-		overflow[k] = v
+	tot := make(map[string]totals, len(s.totals))
+	for k, v := range s.totals {
+		tot[k] = *v
 	}
 	s.mu.Unlock()
 
 	var b strings.Builder
+	head := func(name, typ, help string) {
+		fmt.Fprintf(&b, "# HELP %s %s\n# TYPE %s %s\n", name, help, name, typ)
+	}
+	names := slices.Sorted(maps.Keys(tot))
+	counter := func(name, help string, v func(totals) int) {
+		head(name, "counter", help)
+		for _, n := range names {
+			fmt.Fprintf(&b, "%s{model=%q} %d\n", name, n, v(tot[n]))
+		}
+	}
+	counter("mtop_requests_total", "Requests proxied since mtop started.", func(t totals) int { return t.reqs })
+	counter("mtop_tokens_in_total", "Prompt tokens since mtop started.", func(t totals) int { return t.in })
+	counter("mtop_tokens_out_total", "Output tokens since mtop started.", func(t totals) int { return t.out })
+	counter("mtop_ctx_overflow_total", "Requests rejected as over context, or with a prompt at 90% of it or more.", func(t totals) int { return t.overflow })
+
+	rates := map[string][]float64{}
+	ttfts := map[string][]float64{}
+	for _, r := range reqs {
+		rates[r.Model] = append(rates[r.Model], r.TokSec)
+		if r.TTFT > 0 {
+			ttfts[r.Model] = append(ttfts[r.Model], r.TTFT.Seconds())
+		}
+	}
+	summary := func(name, help, f string, qs map[string][]float64, sum func(totals) float64, count func(totals) int) {
+		head(name, "summary", help)
+		for _, n := range slices.Sorted(maps.Keys(qs)) {
+			v := qs[n]
+			sort.Float64s(v)
+			fmt.Fprintf(&b, "%s{model=%q,quantile=\"0.5\"} "+f+"\n", name, n, pct(v, 0.50))
+			fmt.Fprintf(&b, "%s{model=%q,quantile=\"0.95\"} "+f+"\n", name, n, pct(v, 0.95))
+		}
+		for _, n := range names {
+			fmt.Fprintf(&b, "%s_sum{model=%q} "+f+"\n", name, n, sum(tot[n]))
+			fmt.Fprintf(&b, "%s_count{model=%q} %d\n", name, n, count(tot[n]))
+		}
+	}
+	summary("mtop_tok_per_s", "Output tokens per second per request.", "%.1f", rates,
+		func(t totals) float64 { return t.tokSum }, func(t totals) int { return t.reqs })
+	summary("mtop_ttft_seconds", "Time to first token, for requests where mtop saw one.", "%.3f", ttfts,
+		func(t totals) float64 { return t.ttftSum }, func(t totals) int { return t.ttftN })
+
+	head("mtop_tok_per_s_avg", "gauge", "Average tok/s over the recent requests mtop keeps.")
 	for _, m := range byModel(reqs) {
-		fmt.Fprintf(&b, "mtop_requests_total{model=%q} %d\n", m.Model, m.Count)
-		fmt.Fprintf(&b, "mtop_tokens_out_total{model=%q} %d\n", m.Model, m.OutTk)
 		fmt.Fprintf(&b, "mtop_tok_per_s_avg{model=%q} %.1f\n", m.Model, m.AvgTok)
 	}
-	p50, p95 := percentiles(reqs)
-	fmt.Fprintf(&b, "mtop_tok_per_s{quantile=\"0.5\"} %.1f\n", p50)
-	fmt.Fprintf(&b, "mtop_tok_per_s{quantile=\"0.95\"} %.1f\n", p95)
+	head("mtop_model_cpu_percent", "gauge", "Share of a loaded model held in system RAM instead of VRAM.")
 	for _, m := range models {
 		fmt.Fprintf(&b, "mtop_model_cpu_percent{model=%q} %d\n", m.Name, m.CPU)
 	}
-	overflowNames := make([]string, 0, len(overflow))
-	for name := range overflow {
-		overflowNames = append(overflowNames, name)
+
+	// index tells two identical cards apart, gpu alone would collide.
+	// Temp and power are -1 where the platform can't read them; skip those.
+	gauge := func(name, help string, v func(GPUSample) float64) {
+		head(name, "gauge", help)
+		for i, g := range gpus {
+			if x := v(g); x >= 0 {
+				fmt.Fprintf(&b, "%s{gpu=%q,index=\"%d\"} %g\n", name, g.Name, i, x)
+			}
+		}
 	}
-	sort.Strings(overflowNames)
-	for _, name := range overflowNames {
-		fmt.Fprintf(&b, "mtop_ctx_overflow_total{model=%q} %d\n", name, overflow[name])
-	}
-	for _, g := range gpus {
-		fmt.Fprintf(&b, "mtop_gpu_util{gpu=%q} %d\n", g.Name, g.Util)
-		fmt.Fprintf(&b, "mtop_gpu_mem_used_mib{gpu=%q} %d\n", g.Name, g.MemUsed)
-		fmt.Fprintf(&b, "mtop_gpu_mem_total_mib{gpu=%q} %d\n", g.Name, g.MemTotal)
-		fmt.Fprintf(&b, "mtop_gpu_temp_c{gpu=%q} %d\n", g.Name, g.Temp)
-		fmt.Fprintf(&b, "mtop_gpu_power_w{gpu=%q} %.0f\n", g.Name, g.Power)
-	}
+	gauge("mtop_gpu_util", "GPU utilization, percent.", func(g GPUSample) float64 { return float64(g.Util) })
+	gauge("mtop_gpu_mem_used_mib", "VRAM in use, MiB.", func(g GPUSample) float64 { return float64(g.MemUsed) })
+	gauge("mtop_gpu_mem_total_mib", "VRAM total, MiB.", func(g GPUSample) float64 { return float64(g.MemTotal) })
+	gauge("mtop_gpu_temp_c", "GPU temperature, Celsius.", func(g GPUSample) float64 { return float64(g.Temp) })
+	gauge("mtop_gpu_power_w", "GPU power draw, watts.", func(g GPUSample) float64 { return math.Round(g.Power) })
 	return b.String()
 }
 
