@@ -256,3 +256,11 @@ func TestNvidiaLadderTransientError(t *testing.T) {
 		t.Fatalf("next poll should land on the top rung: %+v %v step=%d", g, err, l.step)
 	}
 }
+
+// nvidia-smi 621 prints temperature.gpu with decimals; Atoi read that as 0
+func TestParseDecimalTemp(t *testing.T) {
+	g := parse("NVIDIA GeForce RTX 5090, 11, 5238, 32607, 34.91, 87.23\n")[0]
+	if g.Temp != 35 || g.Util != 11 {
+		t.Fatalf("bad parse: %+v", g)
+	}
+}

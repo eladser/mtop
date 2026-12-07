@@ -4,6 +4,7 @@
 package gpu
 
 import (
+	"math"
 	"os"
 	"os/exec"
 	"strconv"
@@ -125,14 +126,9 @@ func parse(out string) []Stats {
 
 // nvidia-smi prints "[N/A]" for a field the card/driver doesn't support
 // (e.g. power draw on older cards); -1 marks that as unknown rather than
-// a real zero.
+// a real zero. Rounded, since nvidia-smi 621 prints temperature as 34.91.
 func atoi(s string) int {
-	s = strings.TrimSpace(s)
-	if strings.Contains(s, "N/A") {
-		return -1
-	}
-	n, _ := strconv.Atoi(s)
-	return n
+	return int(math.Round(atof(s)))
 }
 
 func atof(s string) float64 {

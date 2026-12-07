@@ -13,6 +13,7 @@
 
 ### Fixed
 - `mtop_requests_total` and `mtop_tokens_out_total` were counted from the last 256 requests, so they stalled or dropped once the buffer was full and Grafana's `rate()` read each drop as a counter reset. They count every request since mtop started now. Requests loaded with `-history` don't count.
+- GPU temperature read 0°C on NVIDIA driver 621, whose `nvidia-smi` prints it with decimals (`34.91`), so the temperature alert never fired.
 
 ## 1.7.0 (2026-12-02)
 
