@@ -363,6 +363,20 @@ func TestGuardBlocksCrossOriginAndRebinding(t *testing.T) {
 	if code := do(func(r *http.Request) { r.Header.Set("Origin", "http://localhost:3000") }); code == http.StatusForbidden {
 		t.Fatal("a same-machine web app should pass")
 	}
+	// prometheus in docker scrapes /metrics, but that name gets nothing else
+	if code := do(func(r *http.Request) { r.Host = "host.docker.internal:4321" }); code != http.StatusForbidden {
+		t.Fatalf("container host should only reach /metrics, got %d", code)
+	}
+	req, _ := http.NewRequest("GET", front.URL+"/metrics", nil)
+	req.Host = "host.docker.internal:4321"
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("prometheus in docker should reach /metrics, got %d", resp.StatusCode)
+	}
 }
 
 func TestHugeBodyStaysIntact(t *testing.T) {
