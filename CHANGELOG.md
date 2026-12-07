@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `/metrics` has `# HELP` and `# TYPE` lines, a `mtop_tokens_in_total` counter for prompt tokens, and `mtop_ttft_seconds`, time to first token per model (p50, p95, sum and count).
+- GPU metrics carry an `index` label next to `gpu`, so two identical cards no longer collide on one series.
+
+### Changed
+- `mtop_tok_per_s` is per model (`model` label) and has `_sum` and `_count`, so `rate(mtop_tok_per_s_sum[5m]) / rate(mtop_tok_per_s_count[5m])` gives the mean over any window. The global quantile lines without a model are gone.
+- `mtop_ctx_overflow_total` lists every model mtop has seen, at 0 until one overflows, so `rate()` catches the first overflow.
+- GPU temperature and power are left out where the platform can't read them, instead of showing -1.
+
+### Fixed
+- `mtop_requests_total` and `mtop_tokens_out_total` were counted from the last 256 requests, so they stalled or dropped once the buffer was full and Grafana's `rate()` read each drop as a counter reset. They count every request since mtop started now. Requests loaded with `-history` don't count.
+
 ## 1.7.0 (2026-12-02)
 
 ### Added
