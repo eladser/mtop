@@ -45,7 +45,7 @@ Your client gets the exact same bytes back. By default the proxy forwards to oll
 
 A request still streaming sits at the top of the pane with a `▶`: how long it's been going, tokens so far and the live tok/s, plus time to first token and decode time if the terminal is wide enough. For streamed OpenAI-style requests the final tok/s is decode only, so a slow prompt or a cold model load doesn't drag it down.
 
-The same port answers `/metrics` in prometheus format: requests, prompt and output tokens, tok/s and time to first token per model, CPU offload, context overflows and the GPU gauges. [docs/grafana/mtop.json](docs/grafana/mtop.json) is a Grafana dashboard for it (Dashboards → New → Import). Prometheus in Docker Desktop or Podman scrapes `host.docker.internal:4321` (or `host.containers.internal:4321`); on Linux run it with `network_mode: host` and scrape `127.0.0.1:4321`.
+The same port answers `/metrics` in prometheus format: requests, prompt and output tokens, tok/s and time to first token per model, CPU offload, context overflows and the GPU gauges. [docs/grafana/mtop.json](docs/grafana/mtop.json) is a Grafana dashboard for it (Dashboards → New → Import, or import ID [26183](https://grafana.com/grafana/dashboards/26183) from grafana.com). Prometheus in Docker Desktop or Podman scrapes `host.docker.internal:4321` (or `host.containers.internal:4321`); on Linux run it with `network_mode: host` and scrape `127.0.0.1:4321`.
 
 ![mtop's Grafana dashboard](docs/img/grafana.png)
 
