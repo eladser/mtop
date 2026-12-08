@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The proxy could cut off a response when the server answered before reading the whole request, an early 401 for example.
+
 ## 1.8.0 (2026-12-07)
 
 ### Added
