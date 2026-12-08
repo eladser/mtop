@@ -840,3 +840,47 @@ func TestOpenAIThinkingNotDoubled(t *testing.T) {
 		})
 	}
 }
+
+// what the front server's request body does once the proxy starts its
+// response: closed, so any read after the peek fails
+type closedAfterEOF struct {
+	r   io.Reader
+	eof bool
+}
+
+func (c *closedAfterEOF) Read(p []byte) (int, error) {
+	if c.eof {
+		return 0, http.ErrBodyReadAfterClose
+	}
+	n, err := c.r.Read(p)
+	if err == io.EOF {
+		c.eof = true
+	}
+	return n, err
+}
+
+func (c *closedAfterEOF) Close() error { return nil }
+
+// An upstream that answers before reading the request (an early 401, or
+// the gated test servers) lets the client's body get closed while the
+// transport is still checking it for trailing bytes. A body that fit in
+// the peek must not be read again, or the connection drops mid-response.
+func TestPeekedBodyIsNotReadAgain(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"model":"m","done":true}`+"\n")
+	}))
+	defer up.Close()
+
+	body := `{"model":"m"}`
+	req, _ := http.NewRequest("POST", up.URL+"/api/generate", nil)
+	req.Body = &closedAfterEOF{r: strings.NewReader(body)}
+	req.ContentLength = int64(len(body))
+	resp, err := (&tapTransport{store: NewStore(10)}).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if _, err := io.ReadAll(resp.Body); err != nil {
+		t.Fatal(err)
+	}
+}

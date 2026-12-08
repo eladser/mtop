@@ -130,11 +130,19 @@ func (t *tapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if (ollama || openai || responses) && req.Body != nil {
 		// peek at most 8 MiB (base64 images can be big); anything past that
 		// streams through untouched and just doesn't get a model label
-		body, _ := io.ReadAll(io.LimitReader(req.Body, maxPeek))
+		body, err := io.ReadAll(io.LimitReader(req.Body, maxPeek))
+		rest := io.Reader(bytes.NewReader(body))
+		// only go back to the client's body if there's more of it. The server
+		// closes it once the response starts, and an upstream that answers
+		// before reading (an early 401) would fail the transport's check for
+		// trailing bytes and drop the connection mid-response.
+		if err != nil || int64(len(body)) == maxPeek {
+			rest = io.MultiReader(rest, req.Body)
+		}
 		req.Body = struct {
 			io.Reader
 			io.Closer
-		}{io.MultiReader(bytes.NewReader(body), req.Body), req.Body}
+		}{rest, req.Body}
 		var sp *bool
 		reqModel, sp = peek(body)
 		if sp != nil {
