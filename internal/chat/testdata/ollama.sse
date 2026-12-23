@@ -1,0 +1,20 @@
+data: {"id":"chatcmpl-669","object":"chat.completion.chunk","created":1798069880,"model":"qwen3:0.6b","system_fingerprint":"fp_ollama","choices":[{"index":0,"delta":{"role":"assistant","content":"","reasoning":"Okay"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-669","object":"chat.completion.chunk","created":1798069880,"model":"qwen3:0.6b","system_fingerprint":"fp_ollama","choices":[{"index":0,"delta":{"content":"","reasoning":","},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-669","object":"chat.completion.chunk","created":1798069880,"model":"qwen3:0.6b","system_fingerprint":"fp_ollama","choices":[{"index":0,"delta":{"content":"","reasoning":" the"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-669","object":"chat.completion.chunk","created":1798069880,"model":"qwen3:0.6b","system_fingerprint":"fp_ollama","choices":[{"index":0,"delta":{"content":"","reasoning":" user"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-669","object":"chat.completion.chunk","created":1798069880,"model":"qwen3:0.6b","system_fingerprint":"fp_ollama","choices":[{"index":0,"delta":{"content":"","reasoning":" wants"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-669","object":"chat.completion.chunk","created":1798069880,"model":"qwen3:0.6b","system_fingerprint":"fp_ollama","choices":[{"index":0,"delta":{"content":"","reasoning":" me"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-669","object":"chat.completion.chunk","created":1798069880,"model":"qwen3:0.6b","system_fingerprint":"fp_ollama","choices":[{"index":0,"delta":{"content":"","tool_calls":[{"id":"call_0tcudssn","index":0,"type":"function","function":{"name":"read_file","arguments":"{\"path\":\"cart.js\"}"}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-669","object":"chat.completion.chunk","created":1798069880,"model":"qwen3:0.6b","system_fingerprint":"fp_ollama","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+data: {"id":"chatcmpl-669","object":"chat.completion.chunk","created":1798069880,"model":"qwen3:0.6b","system_fingerprint":"fp_ollama","choices":[],"usage":{"prompt_tokens":134,"completion_tokens":143,"total_tokens":277}}
+
+data: [DONE]
+
