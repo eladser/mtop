@@ -1,1 +1,3 @@
 internal/ui/testdata/*.golden text eol=lf
+# models match these byte for byte when they edit
+internal/agent/tasks/* text eol=lf

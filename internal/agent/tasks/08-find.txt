@@ -1,0 +1,201 @@
+find the right file
+
+Orders of 50.00 or more should ship free. That works for signed-in customers, but guests are still charged for shipping. Find the cause and fix it.
+-- README.md --
+# shop
+
+Prices are in cents. Start at checkout/index.js.
+-- config/shipping.js --
+const FREE_OVER = 5000;
+const RATE = { US: 500, IL: 700, other: 1500 };
+
+module.exports = { FREE_OVER, RATE };
+-- config/tax.js --
+const TAX = { US: 0, IL: 0.18, DE: 0.19 };
+
+module.exports = { TAX };
+-- checkout/index.js --
+const { subtotal } = require('./subtotal');
+const { discount } = require('./discount');
+const { shipping } = require('./shipping');
+const { tax } = require('./tax');
+
+function checkout(order) {
+  const goods = subtotal(order) - discount(order);
+  return goods + shipping(order) + tax(order, goods);
+}
+
+module.exports = { checkout };
+-- checkout/subtotal.js --
+function subtotal(order) {
+  return order.items.reduce((n, i) => n + i.price * i.qty, 0);
+}
+
+module.exports = { subtotal };
+-- checkout/discount.js --
+const { find } = require('../coupons/store');
+const { subtotal } = require('./subtotal');
+
+function discount(order) {
+  const coupon = order.coupon && find(order.coupon);
+  return coupon ? Math.round(subtotal(order) * coupon.off) : 0;
+}
+
+module.exports = { discount };
+-- checkout/shipping.js --
+const { FREE_OVER, RATE } = require('../config/shipping');
+const { subtotal } = require('./subtotal');
+
+function shipping(order) {
+  if (order.user && subtotal(order) >= FREE_OVER) {
+    return 0;
+  }
+  return RATE[order.country] || RATE.other;
+}
+
+module.exports = { shipping };
+-- checkout/tax.js --
+const { TAX } = require('../config/tax');
+
+function tax(order, goods) {
+  return Math.round(goods * (TAX[order.country] || 0));
+}
+
+module.exports = { tax };
+-- coupons/store.js --
+const coupons = [
+  { code: 'TEN', off: 0.1 },
+  { code: 'HALF', off: 0.5 },
+];
+
+function find(code) {
+  return coupons.find((c) => c.code === code.toUpperCase());
+}
+
+module.exports = { find };
+-- coupons/validate.js --
+const { find } = require('./store');
+
+function isValid(code) {
+  return typeof code === 'string' && find(code) !== undefined;
+}
+
+module.exports = { isValid };
+-- users/session.js --
+function isGuest(order) {
+  return !order.user;
+}
+
+module.exports = { isGuest };
+-- users/greeting.js --
+const { isGuest } = require('./session');
+
+function greeting(order) {
+  return isGuest(order) ? 'Hello' : 'Hello ' + order.user.name;
+}
+
+module.exports = { greeting };
+-- users/points.js --
+const { isGuest } = require('./session');
+const { subtotal } = require('../checkout/subtotal');
+
+// guests don't collect points
+function points(order) {
+  return isGuest(order) ? 0 : Math.floor(subtotal(order) / 100);
+}
+
+module.exports = { points };
+-- stock/levels.js --
+const levels = { tea: 12, cup: 0 };
+
+function inStock(sku, qty) {
+  return (levels[sku] || 0) >= qty;
+}
+
+module.exports = { inStock };
+-- stock/reserve.js --
+const { inStock } = require('./levels');
+
+function canReserve(order) {
+  return order.items.every((i) => inStock(i.sku, i.qty));
+}
+
+module.exports = { canReserve };
+-- mail/template.js --
+function fill(text, values) {
+  return text.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+}
+
+module.exports = { fill };
+-- mail/confirm.js --
+const { fill } = require('./template');
+const { greeting } = require('../users/greeting');
+
+function confirm(order) {
+  return fill('{hi}, your order {id} is on its way.', { hi: greeting(order), id: order.id });
+}
+
+module.exports = { confirm };
+-- util/cents.js --
+function toText(cents) {
+  return (cents / 100).toFixed(2);
+}
+
+module.exports = { toText };
+-- util/dates.js --
+function day(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+module.exports = { day };
+-- util/ids.js --
+let next = 1;
+
+function id(prefix) {
+  return prefix + '-' + String(next++).padStart(4, '0');
+}
+
+module.exports = { id };
+-- test --
+const { checkout } = require('./checkout');
+const { points } = require('./users/points');
+const { greeting } = require('./users/greeting');
+const big = { country: 'US', items: [{ price: 3000, qty: 2 }] };
+const small = { country: 'US', items: [{ price: 1000, qty: 1 }] };
+const user = { name: 'Ada' };
+test('signed in, big order', () => eq(checkout({ ...big, user }), 6000));
+test('guest, big order', () => eq(checkout(big), 6000));
+test('exactly 50.00', () => eq(checkout({ country: 'US', items: [{ price: 5000, qty: 1 }] }), 5000));
+test('guest, small order', () => eq(checkout(small), 1500));
+test('signed in, small order', () => eq(checkout({ ...small, user }), 1500));
+test('guests still get no points', () => eq(points(big), 0));
+test('guests are still guests', () => eq(greeting(big), 'Hello'));
+-- fix/checkout/shipping.js --
+const { FREE_OVER, RATE } = require('../config/shipping');
+const { subtotal } = require('./subtotal');
+
+function shipping(order) {
+  if (subtotal(order) >= FREE_OVER) {
+    return 0;
+  }
+  return RATE[order.country] || RATE.other;
+}
+
+module.exports = { shipping };
+-- wrong1/checkout/shipping.js --
+const { FREE_OVER, RATE } = require('../config/shipping');
+const { subtotal } = require('./subtotal');
+
+function shipping(order) {
+  if (!order.user || subtotal(order) >= FREE_OVER) {
+    return 0;
+  }
+  return RATE[order.country] || RATE.other;
+}
+
+module.exports = { shipping };
+-- wrong2/config/shipping.js --
+const FREE_OVER = 0;
+const RATE = { US: 0, IL: 0, other: 0 };
+
+module.exports = { FREE_OVER, RATE };

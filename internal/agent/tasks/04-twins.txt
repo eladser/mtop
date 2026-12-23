@@ -1,0 +1,120 @@
+edit one of two look-alikes
+
+We can't ship to PO boxes. In address.js, make checkShipping also return the error 'no PO boxes' when the street starts with "PO Box", in any letter case. It goes last in the list. Billing addresses may still be PO boxes.
+-- address.js --
+function checkBilling(address) {
+  const errors = [];
+  if (!address.street) {
+    errors.push('street is required');
+  }
+  if (!address.zip || address.zip.length !== 5) {
+    errors.push('zip is invalid');
+  }
+  return errors;
+}
+
+function checkShipping(address) {
+  const errors = [];
+  if (!address.street) {
+    errors.push('street is required');
+  }
+  if (!address.zip || address.zip.length !== 5) {
+    errors.push('zip is invalid');
+  }
+  return errors;
+}
+
+module.exports = { checkBilling, checkShipping };
+-- test --
+const { checkBilling, checkShipping } = require('./address');
+const po = { street: 'PO Box 12', zip: '12345' };
+test('shipping refuses PO boxes', () => eq(checkShipping(po), ['no PO boxes']));
+test('any letter case', () => eq(checkShipping({ street: 'po box 9', zip: '12345' }), ['no PO boxes']));
+test('billing allows them', () => eq(checkBilling(po), []));
+test('a normal street is fine', () => eq(checkShipping({ street: '1 Main St', zip: '12345' }), []));
+test('other errors still show', () => eq(checkShipping({ zip: '1' }), ['street is required', 'zip is invalid']));
+test('billing errors still show', () => eq(checkBilling({ zip: '1' }), ['street is required', 'zip is invalid']));
+-- fix/address.js --
+function checkBilling(address) {
+  const errors = [];
+  if (!address.street) {
+    errors.push('street is required');
+  }
+  if (!address.zip || address.zip.length !== 5) {
+    errors.push('zip is invalid');
+  }
+  return errors;
+}
+
+function checkShipping(address) {
+  const errors = [];
+  if (!address.street) {
+    errors.push('street is required');
+  }
+  if (!address.zip || address.zip.length !== 5) {
+    errors.push('zip is invalid');
+  }
+  if (/^po box/i.test(address.street || '')) {
+    errors.push('no PO boxes');
+  }
+  return errors;
+}
+
+module.exports = { checkBilling, checkShipping };
+-- wrong1/address.js --
+function checkBilling(address) {
+  const errors = [];
+  if (!address.street) {
+    errors.push('street is required');
+  }
+  if (!address.zip || address.zip.length !== 5) {
+    errors.push('zip is invalid');
+  }
+  if (/^po box/i.test(address.street || '')) {
+    errors.push('no PO boxes');
+  }
+  return errors;
+}
+
+function checkShipping(address) {
+  const errors = [];
+  if (!address.street) {
+    errors.push('street is required');
+  }
+  if (!address.zip || address.zip.length !== 5) {
+    errors.push('zip is invalid');
+  }
+  return errors;
+}
+
+module.exports = { checkBilling, checkShipping };
+-- wrong2/address.js --
+function checkBilling(address) {
+  const errors = [];
+  if (!address.street) {
+    errors.push('street is required');
+  }
+  if (!address.zip || address.zip.length !== 5) {
+    errors.push('zip is invalid');
+  }
+  if (/^po box/i.test(address.street || '')) {
+    errors.push('no PO boxes');
+  }
+  return errors;
+}
+
+function checkShipping(address) {
+  const errors = [];
+  if (!address.street) {
+    errors.push('street is required');
+  }
+  if (!address.zip || address.zip.length !== 5) {
+    errors.push('zip is invalid');
+  }
+  if (/^po box/i.test(address.street || '')) {
+    errors.push('no PO boxes');
+  }
+  return errors;
+}
+
+module.exports = { checkBilling, checkShipping };

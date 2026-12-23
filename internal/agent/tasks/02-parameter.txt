@@ -1,0 +1,90 @@
+add a parameter
+
+format() in money.js always prints dollars. Give it a second parameter, the currency symbol, and make invoice.js and receipt.js pass the order's own symbol (order.symbol). Calling format() with only an amount should still print dollars.
+-- money.js --
+function format(amount) {
+  return '$' + amount.toFixed(2);
+}
+
+module.exports = { format };
+-- invoice.js --
+const { format } = require('./money');
+
+function invoice(order) {
+  const lines = order.items.map((i) => i.name + ': ' + format(i.price));
+  lines.push('Total: ' + format(order.items.reduce((n, i) => n + i.price, 0)));
+  return lines.join('\n');
+}
+
+module.exports = { invoice };
+-- receipt.js --
+const { format } = require('./money');
+
+function receipt(order) {
+  return 'Paid ' + format(order.paid) + ' on ' + order.date;
+}
+
+module.exports = { receipt };
+-- test --
+const { format } = require('./money');
+const { invoice } = require('./invoice');
+const { receipt } = require('./receipt');
+const items = [{ name: 'Tea', price: 4 }, { name: 'Cup', price: 6.5 }];
+test('dollars by default', () => eq(format(3), '$3.00'));
+test('format takes a symbol', () => eq(format(3, '€'), '€3.00'));
+test('invoice lines and total', () => eq(invoice({ symbol: '€', items }), 'Tea: €4.00\nCup: €6.50\nTotal: €10.50'));
+test('receipt', () => eq(receipt({ symbol: '£', paid: 9, date: '1 May' }), 'Paid £9.00 on 1 May'));
+-- fix/money.js --
+function format(amount, symbol = '$') {
+  return symbol + amount.toFixed(2);
+}
+
+module.exports = { format };
+-- fix/invoice.js --
+const { format } = require('./money');
+
+function invoice(order) {
+  const lines = order.items.map((i) => i.name + ': ' + format(i.price, order.symbol));
+  lines.push('Total: ' + format(order.items.reduce((n, i) => n + i.price, 0), order.symbol));
+  return lines.join('\n');
+}
+
+module.exports = { invoice };
+-- fix/receipt.js --
+const { format } = require('./money');
+
+function receipt(order) {
+  return 'Paid ' + format(order.paid, order.symbol) + ' on ' + order.date;
+}
+
+module.exports = { receipt };
+-- wrong1/money.js --
+function format(amount, symbol = '$') {
+  return symbol + amount.toFixed(2);
+}
+
+module.exports = { format };
+-- wrong2/money.js --
+function format(amount, symbol) {
+  return symbol + amount.toFixed(2);
+}
+
+module.exports = { format };
+-- wrong2/invoice.js --
+const { format } = require('./money');
+
+function invoice(order) {
+  const lines = order.items.map((i) => i.name + ': ' + format(i.price, order.symbol));
+  lines.push('Total: ' + format(order.items.reduce((n, i) => n + i.price, 0), order.symbol));
+  return lines.join('\n');
+}
+
+module.exports = { invoice };
+-- wrong2/receipt.js --
+const { format } = require('./money');
+
+function receipt(order) {
+  return 'Paid ' + format(order.paid, order.symbol) + ' on ' + order.date;
+}
+
+module.exports = { receipt };

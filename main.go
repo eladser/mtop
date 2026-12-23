@@ -14,6 +14,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/eladser/mtop/internal/agent/js"
 	"github.com/eladser/mtop/internal/compare"
 	"github.com/eladser/mtop/internal/demo"
 	"github.com/eladser/mtop/internal/gpu"
@@ -28,6 +29,13 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == js.Arg {
+		if err := js.Child(os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	loadConf()
 	if len(os.Args) > 1 && os.Args[1] == "compare" {
 		runCompare(os.Args[2:])
