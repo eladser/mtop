@@ -154,11 +154,12 @@ func (t *tapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		// off to the side, a long conversation takes a few ms to read
 		if err == nil && int64(len(body)) < maxPeek {
-			turn = make(chan Turn, 1)
+			ch := make(chan Turn, 1)
+			turn = ch
 			go func() {
-				defer close(turn)
+				defer close(ch)
 				if tn, ok := readTurn(body); ok {
-					turn <- tn
+					ch <- tn
 				}
 			}()
 		}
