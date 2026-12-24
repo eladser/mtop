@@ -132,7 +132,7 @@ func runTop() {
 	target := flag.String("target", cfg("MTOP_TARGET", ""), "proxy upstream (defaults to the ollama url)")
 	noProxy := flag.Bool("no-proxy", false, "don't run the request proxy")
 	idle := flag.Duration("idle-unload", dur(cfg("MTOP_IDLE_UNLOAD", "")), "unload models with no traffic for this long (0 = off), e.g. 15m")
-	notifyOn := flag.Bool("notify", false, "desktop notification on a gpu alert, cpu offload, or context overflow")
+	notifyOn := flag.Bool("notify", false, "desktop notification on a gpu alert, cpu offload, context overflow, or an agent stuck in a loop")
 	history := flag.Bool("history", false, "remember recent requests across restarts (~/.mtop/history.jsonl)")
 	memAlert := flag.Int("mem-alert", 93, "gpu memory percent that turns the alert line on")
 	tempAlert := flag.Int("temp-alert", 87, "gpu temperature in celsius that turns the alert line on")

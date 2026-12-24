@@ -49,6 +49,7 @@ type req struct {
 	toks, prompt int
 	sags         bool // slows down while the GPU is throttling
 	text         [3]string
+	turn         *proxy.Turn // set when an agent sent it
 }
 
 const ollamaChat, openaiChat = "/api/chat", "/v1/chat/completions"
@@ -60,6 +61,13 @@ var script = []req{
 		text: [3]string{"Write a regex that matches ISO 8601 dates like 2026-11-17.", "Four digit year, dash, two digit month, dash, two digit day. Validating the month and day ranges is a bonus.", `\b\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b`}},
 	{model: "qwen3:8b", path: ollamaChat, at: 4600 * time.Millisecond, ttft: 2300 * time.Millisecond, rate: 9, toks: 10, prompt: 3980,
 		text: [3]string{"(a pasted log file, 3980 tokens)\n\nWhat is the first error in this log?", "", "The first error is at 03:14:07, a refused connection to the cache host."}},
+	// an agent whose edit keeps missing, until it reads the file again
+	agentStep(5400*time.Millisecond, 30, proxy.Turn{Calls: 1}, "read_file(\"cart.js\")"),
+	agentStep(6700*time.Millisecond, 40, proxy.Turn{Calls: 1}, "edit_file(\"cart.js\", ...)"),
+	agentStep(8*time.Second, 40, proxy.Turn{Calls: 1}, "edit_file(\"cart.js\", ...)"),
+	agentStep(9300*time.Millisecond, 40, proxy.Turn{Calls: 1, Loop: "edit_file", Times: 3, NewLoop: true}, "edit_file(\"cart.js\", ...)"),
+	agentStep(10600*time.Millisecond, 40, proxy.Turn{Calls: 1, Loop: "edit_file", Times: 4}, "edit_file(\"cart.js\", ...)"),
+	agentStep(11900*time.Millisecond, 40, proxy.Turn{Calls: 1, Bad: 1}, "read_file(\"cart.js\")"),
 	{model: "qwen3:0.6b", path: ollamaChat, at: 10 * time.Second, ttft: 150 * time.Millisecond, rate: 95, toks: 45, prompt: 60,
 		text: [3]string{"Give this commit a one-line message: renamed the retry flag", "", "rename retry flag to max-retries"}},
 	{model: "llama3.1:8b", path: ollamaChat, at: 15500 * time.Millisecond, ttft: 400 * time.Millisecond, rate: 62, toks: 400, prompt: 540, sags: true,
@@ -75,6 +83,11 @@ var script = []req{
 		text: [3]string{"Write a SQL query for the ten most recent orders per customer.", "", "SELECT * FROM (SELECT o.*, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC) rn FROM orders o) t WHERE rn <= 10;"}},
 	{model: llamaModel, path: openaiChat, at: 29200 * time.Millisecond, ttft: 6200 * time.Millisecond, rate: 40, toks: 140, prompt: 870,
 		text: [3]string{"Shorten this sentence: we are in the process of migrating.", "", "We're migrating."}},
+}
+
+func agentStep(at time.Duration, toks int, t proxy.Turn, reply string) req {
+	return req{model: "llama3.1:8b", path: ollamaChat, at: at, ttft: 250 * time.Millisecond, rate: 62, toks: toks, prompt: 1450, turn: &t,
+		text: [3]string{"The total in cart.js ignores the quantity of each item. Fix it.", "", reply}}
 }
 
 var ends = func() []time.Duration {
@@ -317,6 +330,9 @@ func (s *Sim) play(store *proxy.Store, base time.Time, e time.Duration) {
 		}
 		if f.sent >= r.toks {
 			store.Complete(f.live, finished(r, ends[i], base))
+			if r.turn != nil {
+				store.AddTurn(r.model, *r.turn, base.Add(ends[i]))
+			}
 			f.closed = true
 		}
 	}

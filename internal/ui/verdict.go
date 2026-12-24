@@ -131,6 +131,11 @@ func (a *App) judge() {
 			ms[i].Flights++
 		}
 	}
+	a.agents = a.store.Agents()
+	for i := range ms {
+		g := agentFor(a.agents, a.matchRow, i)
+		ms[i].Loop, ms[i].Times, ms[i].LoopAt = clean(g.Loop), g.Times, g.When
+	}
 	a.verdicts = a.vtrack.Update(a.clock(), ms)
 	a.throttled = a.gdeb.Update(a.gpus)
 }

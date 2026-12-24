@@ -77,6 +77,13 @@ func (l *Live) SetModel(m string) {
 	l.mu.Unlock()
 }
 
+// name is the model as far as anyone has said.
+func (l *Live) name() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.model
+}
+
 // Complete drops the flight and records r in one step, so the pane never
 // shows both or neither. Works even if Flights had stopped listing it.
 func (s *Store) Complete(l *Live, r Request) {

@@ -85,6 +85,7 @@ type Store struct {
 	max     int
 	err     error
 	onAdd   func(Request)
+	agents  map[string]*Agent // per model, since start
 	flights map[uint64]*Live
 	nextID  uint64
 	now     func() time.Time // test hook, nil means time.Now
@@ -308,6 +309,10 @@ func (s *Store) PromText() string {
 	for k, v := range s.totals {
 		tot[k] = *v
 	}
+	agents := make(map[string]Agent, len(s.agents))
+	for k, v := range s.agents {
+		agents[k] = *v
+	}
 	s.mu.Unlock()
 
 	var b strings.Builder
@@ -325,6 +330,18 @@ func (s *Store) PromText() string {
 	counter("mtop_tokens_in_total", "Prompt tokens since mtop started.", func(t totals) int { return t.in })
 	counter("mtop_tokens_out_total", "Output tokens since mtop started.", func(t totals) int { return t.out })
 	counter("mtop_ctx_overflow_total", "Requests rejected as over context, or with a prompt at 90% of it or more.", func(t totals) int { return t.overflow })
+
+	workers := slices.Sorted(maps.Keys(agents))
+	head("mtop_tool_calls_total", "counter", "Tool calls by agents since mtop started. Valid ones name a tool the client offered, with arguments that fit it.")
+	for _, n := range workers {
+		a := agents[n]
+		fmt.Fprintf(&b, "mtop_tool_calls_total{model=%q,valid=\"true\"} %d\n", n, a.Calls-a.Bad)
+		fmt.Fprintf(&b, "mtop_tool_calls_total{model=%q,valid=\"false\"} %d\n", n, a.Bad)
+	}
+	head("mtop_agent_loops_total", "counter", "Times an agent made the same call with the same result 3 times in a row.")
+	for _, n := range workers {
+		fmt.Fprintf(&b, "mtop_agent_loops_total{model=%q} %d\n", n, agents[n].Loops)
+	}
 
 	rates := map[string][]float64{}
 	ttfts := map[string][]float64{}

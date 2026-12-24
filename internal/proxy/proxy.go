@@ -126,6 +126,7 @@ func (t *tapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	responses := path == "/v1/responses"
 
 	var prompt, reqModel string
+	var turn chan Turn
 	stream := ollama // openai-style streams only when the body says so
 	if (ollama || openai || responses) && req.Body != nil {
 		// peek at most 8 MiB (base64 images can be big); anything past that
@@ -151,6 +152,17 @@ func (t *tapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if t.inspect {
 			prompt = promptOf(body)
 		}
+		// off to the side, a long conversation takes a few ms to read
+		if err == nil && int64(len(body)) < maxPeek {
+			ch := make(chan Turn, 1)
+			turn = ch
+			go func() {
+				defer close(ch)
+				if tn, ok := readTurn(body); ok {
+					ch <- tn
+				}
+			}()
+		}
 	}
 
 	// registered before the round trip: a server that sends headers only
@@ -173,8 +185,11 @@ func (t *tapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return resp, nil
 	}
 	if (ollama || openai || responses) && req.Method == http.MethodPost {
+		if resp.StatusCode >= 300 {
+			turn = nil // a busy server gets the same turn again
+		}
 		resp.Body = &tap{rc: resp.Body, store: t.store, path: path, openai: openai, responses: responses,
-			started: started, inspect: t.inspect, prompt: prompt, live: live, stream: stream}
+			started: started, inspect: t.inspect, prompt: prompt, live: live, stream: stream, turn: turn}
 	}
 	return resp, nil
 }
@@ -326,6 +341,8 @@ type tap struct {
 	stream  bool
 	first   time.Time // first content chunk, for ttft and decode-only tok/s
 	modeled bool      // live model already taken from a response chunk
+	turn    chan Turn // closed empty when the request has no tools
+	whole   bool      // read to the end
 
 	// openai streaming without a usage block: llama.cpp's own timings on
 	// the last chunk are exact, otherwise tokens are estimated from the
@@ -398,6 +415,7 @@ func (t *tap) Read(b []byte) (int, error) {
 		t.buf.Write(b[:n])
 		t.drain()
 	}
+	t.whole = t.whole || err == io.EOF
 	if err == io.EOF && !t.done {
 		// non-streaming bodies may end without a trailing newline
 		t.record(t.buf.Bytes())
@@ -730,6 +748,12 @@ func (t *tap) Close() error {
 	}
 	err := t.rc.Close()
 	t.live.End()
+	// one that broke off gets sent again, with the same calls in it
+	if t.whole && t.turn != nil {
+		if tn, ok := <-t.turn; ok {
+			t.store.AddTurn(t.live.name(), tn, time.Now())
+		}
+	}
 	return err
 }
 
