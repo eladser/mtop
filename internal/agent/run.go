@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -37,8 +35,9 @@ const (
 	Looped  = "loop"
 	Turns   = "turns"
 	Tokens  = "tokens"
+	Full    = "context"
 	Timeout = "time"
-	Failed  = "error" // the server gave up on a reply
+	Failed  = "error" // the server couldn't read what the model wrote
 )
 
 // Run is one attempt at one task.
@@ -100,12 +99,29 @@ func (m Model) Try(ctx context.Context, t Task, seed int) (Run, error) {
 	defer cancel()
 
 	var seen []string
+	used, sent := 0, 0 // tokens in the last exchange, messages in it
 	for r.End == "" {
 		if r.Turns == maxTurns {
 			r.End = Turns
 			break
 		}
-		o := chat.Opts{Model: m.Name, Ctx: m.Ctx, MaxTok: min(replyTk, maxTk-r.OutTk), Seed: seed, Temp: Temp}
+		most := min(replyTk, maxTk-r.OutTk)
+		if m.Ctx > 0 {
+			// vLLM refuses a request whose limit doesn't fit, and Ollama
+			// drops the start of the conversation to make room
+			left := m.Ctx - used
+			for _, x := range r.Msgs[sent:] {
+				left -= len(x.Content)/3 + 8
+			}
+			if used == 0 {
+				left -= 1 << 10 // the tools
+			}
+			if most = min(most, left); most < 256 {
+				r.End = Full
+				break
+			}
+		}
+		o := chat.Opts{Model: m.Name, Ctx: m.Ctx, MaxTok: most, Seed: seed, Temp: Temp}
 		rep, err := m.Chat(tctx, o, r.Msgs, toolDefs())
 		if ctx.Err() != nil {
 			return r, ctx.Err()
@@ -114,16 +130,15 @@ func (m Model) Try(ctx context.Context, t Task, seed int) (Run, error) {
 			r.End = Timeout
 			break
 		}
-		var gone *url.Error
-		if errors.As(err, &gone) {
+		if err != nil && !modelsFault.MatchString(err.Error()) {
 			return r, err
 		}
 		r.Turns++
 		if err != nil {
-			// usually a tool call the server couldn't parse, or a full context
 			r.End, r.Err = Failed, err.Error()
 			break
 		}
+		used, sent = rep.PromptTk+rep.OutTk, len(r.Msgs)+1
 		r.OutTk += rep.OutTk
 		r.Msgs = append(r.Msgs, rep.Msg)
 		if len(rep.Calls) == 0 {
@@ -153,16 +168,24 @@ func (m Model) Try(ctx context.Context, t Task, seed int) (Run, error) {
 	}
 
 	res, err := sp.test()
+	if ctx.Err() != nil { // ctrl+c reaches the test's process too
+		return r, ctx.Err()
+	}
 	if err != nil {
 		return r, err
 	}
-	// without looked, a model that says "all good" to everything would
-	// finish the task whose code is already right
-	r.Pass = res.Pass && r.looked
+	// saying "all good" to everything doesn't finish the task whose code
+	// is already right
+	r.Pass = res.Pass && (r.looked || !t.right)
 	r.Touched = !maps.Equal(sp.files, t.Files)
 	r.Time = time.Since(start)
 	return r, nil
 }
+
+// modelsFault matches what servers say when a reply can't be read as a tool
+// call. Any other error is a crash, a full queue or a bad setup, and
+// doesn't count against the model.
+var modelsFault = regexp.MustCompile(`(?i)pars(e|ing)|syntax error|unmarshal|invalid character|does not match the expected`)
 
 var textCall = func() *regexp.Regexp {
 	var names []string

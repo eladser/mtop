@@ -32,12 +32,17 @@ func runAgent(args []string) {
 		fmt.Fprintln(os.Stderr, "usage: mtop agent [flags] model [model ...]\n\nGives a model small coding tasks with tools and checks its work by running the code.")
 		fs.PrintDefaults()
 	}
-	fs.Parse(args)
+	// flags may come after the model, or a late -quick would be taken for one
+	var models []string
+	for fs.Parse(args); fs.NArg() > 0; fs.Parse(args) {
+		models = append(models, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
 	fail := func(code int, a ...any) {
 		fmt.Fprintln(os.Stderr, a...)
 		os.Exit(code)
 	}
-	if fs.NArg() == 0 || *runs < 1 || *ctxLen < 0 {
+	if len(models) == 0 || *runs < 1 || *ctxLen < 0 || *limit <= 0 {
 		fs.Usage()
 		os.Exit(2)
 	}
@@ -61,7 +66,7 @@ func runAgent(args []string) {
 
 	var cards []agent.Card
 	bad := false
-	for _, name := range fs.Args() {
+	for _, name := range models {
 		srv, err := findServer(name, *base, *openai)
 		if err == nil {
 			var c agent.Card

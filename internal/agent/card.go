@@ -126,7 +126,7 @@ const noMatch = "edits didn't match the file"
 func reason(t Task, r Run) string {
 	switch {
 	case r.End == Failed:
-		return "server: " + short(r.Err, 60)
+		return "server couldn't read its reply: " + short(r.Err, 60)
 	case r.Calls == 0 && r.AsText > 0:
 		return "wrote its tool calls as text"
 	case r.Calls == 0 && r.End == Done:
@@ -141,6 +141,8 @@ func reason(t Task, r Run) string {
 		return "kept repeating " + r.LoopOn
 	case r.End == Turns:
 		return fmt.Sprintf("not done after %d turns", maxTurns)
+	case r.End == Full:
+		return "ran out of context"
 	case r.End == Tokens:
 		return "ran out of tokens"
 	case r.End == Timeout:
