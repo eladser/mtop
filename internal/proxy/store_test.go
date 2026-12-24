@@ -73,3 +73,27 @@ func TestPromCountersOutliveBuffer(t *testing.T) {
 		t.Log(text)
 	}
 }
+
+// ollama reports eval_duration 1000 for a single token. Neither that nor
+// a request with no speed at all belongs in an average.
+func TestSpeedOfOneToken(t *testing.T) {
+	s := NewStore(8)
+	s.Add(Request{Model: "m", OutTk: 50, TokSec: 100})
+	s.Add(Request{Model: "m", OutTk: 1, TokSec: 1e6})
+	s.Add(Request{Model: "m", Overflow: true})
+	s.Preload([]Request{{Model: "m", OutTk: 1, TokSec: 1e6}})
+	if m := s.ByModel(); len(m) != 1 || m[0].Count != 4 || m[0].AvgTok != 100 || m[0].P95 != 100 {
+		t.Errorf("by model: %+v", m)
+	}
+	if p50, p95 := s.Percentiles(); p50 != 100 || p95 != 100 {
+		t.Errorf("percentiles %v %v", p50, p95)
+	}
+	if r := s.TokRates(8); len(r) != 1 {
+		t.Errorf("rates %v", r)
+	}
+	for _, want := range []string{"mtop_tok_per_s_sum{model=\"m\"} 100.0\n", "mtop_tok_per_s_count{model=\"m\"} 1\n", "mtop_requests_total{model=\"m\"} 3\n"} {
+		if !strings.Contains(s.PromText(), want) {
+			t.Errorf("no %q in\n%s", want, s.PromText())
+		}
+	}
+}

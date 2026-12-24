@@ -47,6 +47,14 @@ func (r Request) Overflowed() bool {
 	return r.Overflow || r.CtxPercent() >= 90
 }
 
+// dropRate forgets the speed of a single token. ollama and llama.cpp give
+// it 1µs, which would be a million tok/s.
+func (r *Request) dropRate() {
+	if r.OutTk < 2 {
+		r.TokSec = 0
+	}
+}
+
 // ModelInfo is what the ctx-overflow heuristic and the cpu-offload gauge
 // need per loaded model.
 type ModelInfo struct {
@@ -72,7 +80,7 @@ type GPUSample struct {
 type totals struct {
 	reqs, in, out, overflow int
 	tokSum, ttftSum         float64
-	ttftN                   int
+	tokN, ttftN             int
 }
 
 // Store keeps the last N proxied requests, newest first.
@@ -115,6 +123,7 @@ func (s *Store) Add(r Request) {
 
 // addLocked records r and returns the onAdd hook to call after unlocking.
 func (s *Store) addLocked(r Request) func(Request) {
+	r.dropRate()
 	s.reqs = append([]Request{r}, s.reqs...)
 	if len(s.reqs) > s.max {
 		s.reqs = s.reqs[:s.max]
@@ -127,7 +136,10 @@ func (s *Store) addLocked(r Request) func(Request) {
 	t.reqs++
 	t.in += r.PromptTk
 	t.out += r.OutTk
-	t.tokSum += r.TokSec
+	if r.TokSec > 0 {
+		t.tokSum += r.TokSec
+		t.tokN++
+	}
 	if r.TTFT > 0 {
 		t.ttftSum += r.TTFT.Seconds()
 		t.ttftN++
@@ -144,6 +156,9 @@ func (s *Store) addLocked(r Request) func(Request) {
 func (s *Store) Preload(reqs []Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for i := range reqs {
+		reqs[i].dropRate()
+	}
 	s.reqs = append(s.reqs, reqs...)
 	if len(s.reqs) > s.max {
 		s.reqs = s.reqs[:s.max]
@@ -197,7 +212,8 @@ func (s *Store) Recent(n int) []Request {
 	return out
 }
 
-// TokRates returns tok/s of the last n requests, oldest first.
+// TokRates returns tok/s of the last n requests, oldest first, without
+// those that have none (rejected, or a single token).
 func (s *Store) TokRates(n int) []float64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -206,7 +222,9 @@ func (s *Store) TokRates(n int) []float64 {
 	}
 	out := make([]float64, 0, n)
 	for i := n - 1; i >= 0; i-- {
-		out = append(out, s.reqs[i].TokSec)
+		if v := s.reqs[i].TokSec; v > 0 {
+			out = append(out, v)
+		}
 	}
 	return out
 }
@@ -248,13 +266,17 @@ func (s *Store) Percentiles() (p50, p95 float64) { return percentiles(s.snapshot
 
 func byModel(reqs []Request) []ModelStat {
 	rates := map[string][]float64{}
-	out := map[string]int{}
+	out, n := map[string]int{}, map[string]int{}
 	for _, r := range reqs {
-		rates[r.Model] = append(rates[r.Model], r.TokSec)
+		if r.TokSec > 0 {
+			rates[r.Model] = append(rates[r.Model], r.TokSec)
+		}
 		out[r.Model] += r.OutTk
+		n[r.Model]++
 	}
 	var all []ModelStat
-	for model, rs := range rates {
+	for model := range n {
+		rs := rates[model]
 		sort.Float64s(rs)
 		sum := 0.0
 		for _, v := range rs {
@@ -262,8 +284,8 @@ func byModel(reqs []Request) []ModelStat {
 		}
 		all = append(all, ModelStat{
 			Model:  model,
-			Count:  len(rs),
-			AvgTok: sum / float64(len(rs)),
+			Count:  n[model],
+			AvgTok: sum / float64(max(1, len(rs))),
 			P50:    pct(rs, 0.50),
 			P95:    pct(rs, 0.95),
 			OutTk:  out[model],
@@ -282,7 +304,9 @@ func byModel(reqs []Request) []ModelStat {
 func percentiles(reqs []Request) (p50, p95 float64) {
 	rs := make([]float64, 0, len(reqs))
 	for _, r := range reqs {
-		rs = append(rs, r.TokSec)
+		if r.TokSec > 0 {
+			rs = append(rs, r.TokSec)
+		}
 	}
 	sort.Float64s(rs)
 	return pct(rs, 0.50), pct(rs, 0.95)
@@ -346,7 +370,9 @@ func (s *Store) PromText() string {
 	rates := map[string][]float64{}
 	ttfts := map[string][]float64{}
 	for _, r := range reqs {
-		rates[r.Model] = append(rates[r.Model], r.TokSec)
+		if r.TokSec > 0 {
+			rates[r.Model] = append(rates[r.Model], r.TokSec)
+		}
 		if r.TTFT > 0 {
 			ttfts[r.Model] = append(ttfts[r.Model], r.TTFT.Seconds())
 		}
@@ -364,8 +390,8 @@ func (s *Store) PromText() string {
 			fmt.Fprintf(&b, "%s_count{model=%q} %d\n", name, n, count(tot[n]))
 		}
 	}
-	summary("mtop_tok_per_s", "Output tokens per second per request.", "%.1f", rates,
-		func(t totals) float64 { return t.tokSum }, func(t totals) int { return t.reqs })
+	summary("mtop_tok_per_s", "Output tokens per second per request, for replies of two tokens or more.", "%.1f", rates,
+		func(t totals) float64 { return t.tokSum }, func(t totals) int { return t.tokN })
 	summary("mtop_ttft_seconds", "Time to first token, for requests where mtop saw one.", "%.3f", ttfts,
 		func(t totals) float64 { return t.ttftSum }, func(t totals) int { return t.ttftN })
 
