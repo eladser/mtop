@@ -16,6 +16,10 @@ import (
 
 	"github.com/eladser/mtop/internal/agent"
 	"github.com/eladser/mtop/internal/chat"
+	"github.com/eladser/mtop/internal/gpu"
+	"github.com/eladser/mtop/internal/ollama"
+	"github.com/eladser/mtop/internal/sources"
+	"github.com/eladser/mtop/internal/ui"
 )
 
 func runAgent(args []string) {
@@ -25,7 +29,7 @@ func runAgent(args []string) {
 	runs := fs.Int("runs", agent.DefRuns, "runs per task")
 	quick := fs.Bool("quick", false, "three tasks, one run each")
 	pick := fs.String("tasks", "", "only these tasks, by number or name, e.g. 1,3,escaping")
-	ctxLen := fs.Int("ctx", agent.DefCtx, "context to load the model with (ollama only, other servers set their own)")
+	ctxLen := fs.Int("ctx", 0, "context to load the model with, ollama only (default 32k, or what fits on the GPU)")
 	limit := fs.Duration("timeout", agent.DefTime, "time limit for one run")
 	asJSON := fs.Bool("json", false, "print the results as JSON")
 	fs.Usage = func() {
@@ -59,13 +63,18 @@ func runAgent(args []string) {
 		live = os.Stderr
 	}
 
+	samples := 2
+	if *quick {
+		samples = 1
+	}
+	gpus := gpu.New().Read
 	var cards []agent.Card
 	bad := false
 	for _, name := range fs.Args() {
 		srv, err := findServer(name, *base, *openai)
 		if err == nil {
 			var c agent.Card
-			c, err = testModel(ctx, live, srv, name, tasks, *runs, *ctxLen, *limit)
+			c, err = testModel(ctx, live, srv, name, tasks, *runs, samples, *ctxLen, *limit, gpus)
 			if len(c.Runs) > 0 {
 				cards = append(cards, c)
 			}
@@ -95,17 +104,18 @@ func runAgent(args []string) {
 
 // testModel prints as it goes, so there's something to read during a run
 // that takes minutes. On an error the card still holds what finished.
-func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []agent.Task, runs, ctxLen int, limit time.Duration) (agent.Card, error) {
-	if !s.ollama {
-		ctxLen = 0
-	}
+func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []agent.Task, runs, samples, ctxLen int, limit time.Duration, gpus readGPU) (agent.Card, error) {
 	cl := &chat.Client{Base: s.base, Ollama: s.ollama}
-	m := agent.Model{Name: name, Chat: cl.Chat, Ctx: ctxLen, Timeout: limit}
-	c := agent.Card{Version: agent.Version, Model: name, Server: s.name, Ctx: ctxLen, Each: runs}
-	if err := m.Warm(ctx); err != nil {
+	m := agent.Model{Name: name, Chat: cl.Chat, Timeout: limit}
+	c := agent.Card{Version: agent.Version, Model: name, Server: s.name, Each: runs}
+	if err := load(ctx, &m, &c, s, ctxLen, gpus); err != nil {
 		return c, err
 	}
 	fmt.Fprint(w, c.Head())
+	stop := func() agent.Usage { return agent.Usage{} }
+	if c.GPU != "" {
+		stop = agent.Watch(gpus, time.Second)
+	}
 	var err error
 	for _, t := range tasks {
 		if !m.Fits(t) {
@@ -122,9 +132,106 @@ func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []
 			break
 		}
 	}
-	fmt.Fprintln(w, c.Foot())
+	c.Usage = stop()
+	fmt.Fprint(w, c.Foot())
+	if err == nil {
+		c.Speeds, err = m.Speeds(ctx, samples)
+		fmt.Fprint(w, c.SpeedTable())
+	}
+	fmt.Fprintln(w)
 	return c, err
 }
+
+type readGPU = func() ([]gpu.Stats, error)
+
+// minCtx is the least an agent gets anything done in. Below it, spilling
+// to the CPU is the better deal.
+const minCtx = 8 << 10
+
+// load warms the model up and fills in what the server says about it. On
+// Ollama it loads twice: first with no context asked for, which shows the
+// server's own default and what a token of context costs, then for real.
+func load(ctx context.Context, m *agent.Model, c *agent.Card, s server, want int, gpus readGPU) error {
+	if err := m.Warm(ctx); err != nil {
+		return err
+	}
+	var gs []gpu.Stats
+	if sources.Local(sources.HostPort(s.base)) {
+		gs, _ = gpus()
+	}
+	row := s.row(m.Name)
+	if s.ollama {
+		c.DefCtx = row.Ctx
+		if want == 0 {
+			want = agent.DefCtx
+			if n := ui.Fit(row, gs); n != 0 {
+				want = min(want, max(n&^1023, minCtx))
+			}
+		}
+		if row.CtxMax > 0 {
+			want = min(want, row.CtxMax)
+		}
+		m.Ctx = want
+		if want != row.Ctx {
+			if err := m.Warm(ctx); err != nil {
+				return err
+			}
+			row = s.row(m.Name)
+		}
+	}
+	if row.Ctx > 0 {
+		m.Ctx = row.Ctx
+	}
+	c.Ctx, c.Quant, c.CPU, c.VRAM, c.GPU = m.Ctx, row.Quant, row.CPU, row.VRAM, gpuName(gs)
+	return nil
+}
+
+func gpuName(gs []gpu.Stats) string {
+	if len(gs) == 0 {
+		return ""
+	}
+	name := gs[0].Name
+	for _, p := range []string{"NVIDIA ", "GeForce ", "AMD ", "Radeon "} {
+		name = strings.TrimPrefix(name, p)
+	}
+	mem := 0
+	for _, g := range gs {
+		mem += g.MemTotal
+	}
+	if len(gs) > 1 {
+		name = fmt.Sprintf("%dx %s", len(gs), name)
+	}
+	if mem > 0 {
+		name += fmt.Sprintf(" %.0f GB", float64(mem)/1024)
+	}
+	return name
+}
+
+// row is the main screen's row for the model, empty if there isn't one.
+func (s server) row(model string) sources.Row {
+	root := strings.TrimSuffix(strings.TrimRight(s.base, "/"), "/v1")
+	slot := func(names ...string) string {
+		if slices.Contains(names, s.name) {
+			return root
+		}
+		return ""
+	}
+	var olls []*ollama.Client
+	if s.ollama {
+		olls = append(olls, ollama.New(root))
+	}
+	rows, _, _ := sources.New(olls, slot("llama.cpp", unknown), slot("lm studio", unknown), slot("vllm", unknown),
+		slot("llama-swap"), slot("lemonade"), slot("sglang")).Scan()
+	for _, r := range rows {
+		if r.Name == model || r.Name == model+":latest" || r.Alias == model || slices.Contains(r.Aliases, model) {
+			return r
+		}
+	}
+	return sources.Row{}
+}
+
+// unknown is what -openai points at: whoever answers there will do.
+const unknown = "openai-style server"
 
 func pickTasks(all []agent.Task, pick string) ([]agent.Task, error) {
 	if pick == "" {
@@ -161,7 +268,7 @@ func findServer(model, oll, openai string) (server, error) {
 	hc := &http.Client{Timeout: 2 * time.Second}
 	switch {
 	case openai != "":
-		return server{"openai-style server", openai, false}, nil
+		return server{unknown, openai, false}, nil
 	case oll != "":
 		return server{ollamaName(hc, oll), oll, true}, nil
 	}

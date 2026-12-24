@@ -49,6 +49,12 @@ func fit(r sources.Row, free int64, ok bool) int {
 	return int(n)
 }
 
+// Fit is the same sum for `mtop agent`, which has no App.
+func Fit(r sources.Row, gs []gpu.Stats) int {
+	free, ok := freeVRAM(gs)
+	return fit(r, free, ok)
+}
+
 func kTok(n int) string { return fmt.Sprintf("%dk", n/1024) }
 
 func (a *App) fitFor(i int) int {

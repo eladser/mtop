@@ -17,9 +17,9 @@ func HostPort(raw string) string {
 	return raw
 }
 
-// local reports a server on this machine, the only kind mtop's GPU stats
+// Local reports a server on this machine, the only kind mtop's GPU stats
 // and environment say anything about.
-func local(hostport string) bool {
+func Local(hostport string) bool {
 	h, _, err := net.SplitHostPort(hostport)
 	if err != nil {
 		h = hostport
