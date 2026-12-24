@@ -202,6 +202,12 @@ func (c Card) Foot() string {
 		}
 		b.WriteString("\n")
 	}
+	if v, why := c.Verdict(); v != "" {
+		fmt.Fprintf(&b, "\n  verdict     %s\n", v)
+		if why != "" {
+			fmt.Fprintf(&b, "              %s\n", why)
+		}
+	}
 	return b.String()
 }
 

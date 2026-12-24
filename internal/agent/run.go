@@ -17,8 +17,8 @@ const system = `You are a coding agent working on a small JavaScript project. Yo
 
 const (
 	maxTurns  = 20
-	maxTk     = 32 << 10 // all replies in a run, thinking included
-	DefTime   = 5 * time.Minute
+	maxTk     = 32 << 10         // all replies in a run, thinking included
+	DefTime   = 15 * time.Minute // 32k tokens at 36 tok/s
 	DefCtx    = 32 << 10
 	DefRuns   = 3
 	promptGap = 6 << 10 // room a task needs on top of its prompt
@@ -173,9 +173,11 @@ func (m Model) Try(ctx context.Context, t Task, seed int) (Run, error) {
 	if err != nil {
 		return r, err
 	}
-	// saying "all good" to everything doesn't finish the task whose code
-	// is already right
-	r.Pass = res.Pass && (r.looked || !t.right)
+	r.Pass = res.Pass
+	if t.right {
+		// the code passes untouched, so here the model has to look and then say so
+		r.Pass = res.Pass && r.looked && r.End == Done
+	}
 	r.Touched = !maps.Equal(sp.files, t.Files)
 	r.Time = time.Since(start)
 	return r, nil
