@@ -31,6 +31,8 @@ const (
 	Limit  = 3 * time.Second
 	maxMem = 512 << 20
 	exMem  = 3
+
+	inChild = "MTOP_JS_CHILD"
 )
 
 type job struct {
@@ -47,6 +49,11 @@ type Result struct {
 // Run tests files. It never returns an error for what the project did;
 // an error means the child couldn't be started.
 func Run(files, orig map[string]string, test string) (Result, error) {
+	// a program that doesn't hand Arg to Child would run itself again from
+	// here, and so would each copy
+	if os.Getenv(inChild) != "" {
+		return Result{}, errors.New("js: this program doesn't handle " + Arg)
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return Result{}, err
@@ -61,7 +68,7 @@ func Run(files, orig map[string]string, test string) (Result, error) {
 	cmd.Stdin = bytes.NewReader(in)
 	var out bytes.Buffer
 	cmd.Stdout = &out
-	cmd.Env = []string{"SYSTEMROOT=" + os.Getenv("SYSTEMROOT")} // nothing of the user's
+	cmd.Env = []string{"SYSTEMROOT=" + os.Getenv("SYSTEMROOT"), inChild + "=1"} // nothing of the user's
 	err = cmd.Run()
 	if ctx.Err() != nil {
 		return Result{Out: fmt.Sprintf("tests timed out after %s", Limit)}, nil

@@ -31,6 +31,7 @@ func runAgent(args []string) {
 	pick := fs.String("tasks", "", "only these tasks, by number or name, e.g. 1,3,escaping")
 	ctxLen := fs.Int("ctx", 0, "context to load the model with, ollama only (default 32k, or what fits on the GPU)")
 	limit := fs.Duration("timeout", agent.DefTime, "time limit for one run")
+	keep := fs.Bool("keep", false, "with -json, include every message of every run")
 	asJSON := fs.Bool("json", false, "print the results as JSON")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: mtop agent [flags] model [model ...]\n\nGives a model small coding tasks with tools and checks its work by running the code.")
@@ -97,6 +98,13 @@ func runAgent(args []string) {
 	}
 	switch {
 	case *asJSON:
+		for _, c := range cards {
+			for i := range c.Runs {
+				if !*keep {
+					c.Runs[i].Msgs = nil
+				}
+			}
+		}
 		b, _ := json.MarshalIndent(cards, "", "  ")
 		fmt.Println(string(b))
 	case len(cards) > 1:
@@ -113,6 +121,15 @@ func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []
 	cl := &chat.Client{Base: s.base, Ollama: s.ollama}
 	m := agent.Model{Name: name, Chat: cl.Chat, Timeout: limit}
 	c := agent.Card{Version: agent.Version, Model: name, Server: s.name, Each: runs}
+	if s.ollama && s.row(name).Name == "" {
+		// Ollama keeps it for minutes, in the way of the next model and in
+		// its memory figures. One that was already loaded is someone's.
+		defer func() {
+			if err := ollama.New(strings.TrimRight(s.base, "/")).Unload(name); err != nil {
+				fmt.Fprintf(os.Stderr, "%s is still loaded: %v\n", name, err)
+			}
+		}()
+	}
 	if err := load(ctx, &m, &c, s, ctxLen, gpus); err != nil {
 		return c, err
 	}

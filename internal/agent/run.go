@@ -63,7 +63,7 @@ type Run struct {
 	Touched bool // the project isn't as it was
 	OutTk   int
 	Time    time.Duration
-	Msgs    []chat.Msg `json:"-"`
+	Msgs    []chat.Msg `json:",omitempty"` // only with -keep
 
 	looked bool // read a file or ran the tests
 }

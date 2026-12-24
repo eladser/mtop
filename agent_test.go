@@ -4,15 +4,28 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eladser/mtop/internal/agent"
+	"github.com/eladser/mtop/internal/agent/js"
 	"github.com/eladser/mtop/internal/chat"
 	"github.com/eladser/mtop/internal/gpu"
 )
+
+// The sandbox starts this binary again, which has to act like mtop then.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == js.Arg {
+		main()
+		return
+	}
+	os.Exit(m.Run())
+}
 
 func TestPickTasks(t *testing.T) {
 	all := agent.Tasks()
@@ -78,6 +91,34 @@ func TestFindServer(t *testing.T) {
 	}
 	if got, _ := findServer("x", "", llama+"/v1"); got.base != llama+"/v1" || got.ollama {
 		t.Errorf("explicit: %+v", got)
+	}
+}
+
+// Only a model that wasn't loaded before gets unloaded after.
+func TestUnloadsItsOwn(t *testing.T) {
+	for _, was := range []bool{false, true} {
+		loaded, unloads := was, 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/chat":
+				loaded = true
+				fmt.Fprintln(w, `{"message":{"role":"assistant","content":"hi"},"done":true}`)
+			case "/api/generate":
+				unloads++
+			case "/api/ps":
+				if loaded {
+					fmt.Fprint(w, `{"models":[{"name":"m","context_length":8192}]}`)
+					return
+				}
+				fmt.Fprint(w, `{"models":[]}`)
+			}
+		}))
+		no := func() ([]gpu.Stats, error) { return nil, nil }
+		_, err := testModel(context.Background(), io.Discard, server{"ollama", srv.URL, true}, "m", agent.Tasks()[:1], 1, 1, 8192, time.Minute, no)
+		srv.Close()
+		if err != nil || (unloads == 1) == was || unloads > 1 {
+			t.Errorf("loaded before %v: %d unloads, %v", was, unloads, err)
+		}
 	}
 }
 
