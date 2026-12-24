@@ -41,6 +41,10 @@ func main() {
 		runCompare(os.Args[2:])
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "agent" {
+		runAgent(os.Args[2:])
+		return
+	}
 	// looked for by hand: runTop's flag defaults call cfg(), and demo never may
 	if hasFlag(os.Args[1:], "version") {
 		fmt.Println("mtop", version)
