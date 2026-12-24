@@ -225,6 +225,9 @@ func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []
 	cl := &chat.Client{Base: s.base, Ollama: s.ollama}
 	m := agent.Model{Name: name, Chat: cl.Chat, Timeout: limit}
 	c := agent.Card{Version: agent.Version, Time: time.Now(), Model: name, Server: s.name, Each: runs, Timeout: limit}
+	if s.name == "vllm" { // s.name itself is what the scan goes by
+		c.Server = withVersion(&http.Client{Timeout: 2 * time.Second}, "vllm", strings.TrimSuffix(s.base, "/v1")+"/version")
+	}
 	if s.ollama {
 		// Ollama keeps it for minutes, in the way of the next model and in
 		// its memory figures. One that was already loaded is someone's.
@@ -439,7 +442,7 @@ func findServer(model, oll, openai string) (server, error) {
 	case openai != "":
 		return server{unknown, openai, false}, nil
 	case oll != "":
-		return server{ollamaName(hc, oll), oll, true}, nil
+		return server{withVersion(hc, "ollama", strings.TrimRight(oll, "/")+"/api/version"), oll, true}, nil
 	}
 	var try []server
 	for _, h := range strings.Split(cfg("MTOP_OLLAMA", "http://127.0.0.1:11434"), ",") {
@@ -468,7 +471,7 @@ func findServer(model, oll, openai string) (server, error) {
 		}
 		if slices.Contains(names, model) || s.ollama && slices.Contains(names, model+":latest") {
 			if s.ollama {
-				s.name = ollamaName(hc, s.base)
+				s.name = withVersion(hc, "ollama", strings.TrimRight(s.base, "/")+"/api/version")
 			}
 			return s, nil
 		}
@@ -502,12 +505,12 @@ func modelsOn(hc *http.Client, s server) ([]string, error) {
 	return out, nil
 }
 
-func ollamaName(hc *http.Client, base string) string {
+func withVersion(hc *http.Client, name, url string) string {
 	var v struct{ Version string }
-	if getJSON(hc, strings.TrimRight(base, "/")+"/api/version", &v) != nil || v.Version == "" {
-		return "ollama"
+	if getJSON(hc, url, &v) != nil || v.Version == "" {
+		return name
 	}
-	return "ollama " + v.Version
+	return name + " " + v.Version
 }
 
 func getJSON(hc *http.Client, url string, v any) error {

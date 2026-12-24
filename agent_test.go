@@ -232,3 +232,18 @@ func TestShowLast(t *testing.T) {
 		t.Errorf("%v\n%s", err, b.String())
 	}
 }
+
+func TestVLLMVersionOnCard(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/version" {
+			w.Write([]byte(`{"version":"0.35.0"}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	c, _ := testModel(context.Background(), io.Discard, server{"vllm", srv.URL + "/v1", false}, "m", agent.Tasks()[:1], 1, 1, 0, time.Minute, func() ([]gpu.Stats, error) { return nil, nil })
+	if c.Server != "vllm 0.35.0" {
+		t.Errorf("server %q", c.Server)
+	}
+}
