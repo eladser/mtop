@@ -8,6 +8,8 @@
 
 One terminal window for whatever you're running locally (Ollama, llama.cpp, LM Studio, vLLM, llama-swap, Lemonade, SGLang). It shows the loaded models and how much VRAM they're sitting on, the GPU, and the requests going through with their tok/s, live while they stream. When a model is slow and mtop can tell why (spilled to CPU, context full, requests queueing), it says so under the models table. For Ollama models it also works out how much context still fits on the GPU, from the model's layer shapes and the VRAM that's free right now. Hit `c` to flip the middle pane to per-model stats.
 
+It also answers "can this model run a coding agent on my card?". [`mtop agent`](#testing-a-model-as-a-coding-agent) gives a model small coding jobs and checks the work, and when your own agent goes through the proxy, mtop tells you if it's stuck.
+
 It'll also kick out models that won't leave. Pick one, press `u`, gone. Ollama is supposed to unload idle models on its own and usually does, but every so often `ollama ps` shows something that expired ten minutes ago still parked on 8 gigs. mtop flags those as overdue. `-idle-unload 15m` clears them for you.
 
 ## Install
@@ -45,9 +47,15 @@ Your client gets the exact same bytes back. By default the proxy forwards to oll
 
 A request still streaming sits at the top of the pane with a `▶`: how long it's been going, tokens so far and the live tok/s, plus time to first token and decode time if the terminal is wide enough. For streamed OpenAI-style requests the final tok/s is decode only, so a slow prompt or a cold model load doesn't drag it down.
 
-The same port answers `/metrics` in prometheus format: requests, prompt and output tokens, tok/s and time to first token per model, CPU offload, context overflows and the GPU gauges. [docs/grafana/mtop.json](docs/grafana/mtop.json) is a Grafana dashboard for it (Dashboards → New → Import, or import ID [26183](https://grafana.com/grafana/dashboards/26183) from grafana.com). Prometheus in Docker Desktop or Podman scrapes `host.docker.internal:4321` (or `host.containers.internal:4321`); on Linux run it with `network_mode: host` and scrape `127.0.0.1:4321`.
+The same port answers `/metrics` in prometheus format: requests, prompt and output tokens, tok/s and time to first token per model, tool calls and agent loops, CPU offload, context overflows and the GPU gauges. [docs/grafana/mtop.json](docs/grafana/mtop.json) is a Grafana dashboard for it (Dashboards → New → Import, or import ID [26183](https://grafana.com/grafana/dashboards/26183) from grafana.com). Prometheus in Docker Desktop or Podman scrapes `host.docker.internal:4321` (or `host.containers.internal:4321`); on Linux run it with `network_mode: host` and scrape `127.0.0.1:4321`.
 
 ![mtop's Grafana dashboard](docs/img/grafana.png)
+
+### When your agent gets stuck
+
+Point a coding agent at the proxy and the selected model gets one more line: `tools 97% valid · 1 loop`. A call is valid when the tool exists and the arguments are the ones it asks for. A loop is the same call getting the same result three times in a row, or two calls taking turns. While it lasts, the line under the models table reads `agent repeating edit_file, 4x`, and `-notify` sends a notification. Both counts are in `/metrics` and the Grafana dashboard.
+
+mtop reads this from the requests, since the agent sends the whole conversation every time. It keeps counts and tool names only. It works for agents that use Ollama's own API or an OpenAI-style one; Anthropic-style requests aren't counted.
 
 ## Keys
 
@@ -58,6 +66,57 @@ The same port answers `/metrics` in prometheus format: requests, prompt and outp
 | `c` | swap recent requests for per-model stats |
 | `i` | inspector: the last request's prompt, thinking (reasoning models), completion, and timing breakdown (needs `-inspect`) |
 | `q` | quit |
+
+## Testing a model as a coding agent
+
+`mtop agent` gives a model 14 small coding jobs, three times each, on your own server and GPU. It gets tools to list, read, edit and write files and to run the tests, and a job counts only when the code works afterwards:
+
+```
+$ mtop agent qwen3:8b
+qwen3:8b  Q4_K_M  ollama 0.32.13  RTX 5090 32 GB  ctx 32k  all on GPU  3 runs a task
+
+  fix a one-line bug                   3/3    4 turns
+  add a parameter                      0/3    stopped with the tests failing
+  rename across files                  1/3    stopped with the tests failing
+  edit one of two look-alikes          3/3    3 turns
+  quotes and backslashes               0/3    edits didn't match the file (17 of 17)
+  fix from a failing test              3/3    7 turns
+  the file isn't what you were told    1/3    edits didn't match the file (7 of 7)
+  find the right file                  2/3    ran out of tokens
+  leave correct code alone             3/3    2 turns
+  a small bug after a long read        2/3    edits didn't match the file (11 of 11)
+  a bug far from where it shows        0/3    stopped with the tests failing
+  a feature with several rules         0/3    stopped with the tests failing
+  merge copies that differ             0/3    stopped with the tests failing
+  docs that are out of date            0/3    stopped with the tests failing
+
+  tasks       18/42
+  tool calls  248/257 valid
+  edits       46/111 applied
+  loops       4/42 runs
+  quit early  16/42 runs
+  gpu         peak 17.0 of 32 GB, 14 Wh per finished task
+
+  verdict     hit and miss on small fixes, not good for bigger jobs
+              56 of 84 edits in failed runs didn't match the file
+
+  ctx           prefill         decode  first token
+  4k        12369 tok/s      183 tok/s         0.6s
+  16k       10175 tok/s      148 tok/s         2.0s
+  32k       10176 tok/s      148 tok/s         2.7s
+```
+
+Small fixes and bigger jobs (a rename across files, an undo feature, merging copies) are graded apart: `good for` means 80% of the runs or more worked, `hit and miss on` 50% or more.
+
+Give it several models and it ends with a table side by side. `-quick` runs three jobs once, for a first impression without a verdict. On an RTX 5090 a full test took between 2 and 45 minutes, depending on the model. Ctrl+C prints what's done so far.
+
+It loads Ollama models with a 32k context, or what fits on the GPU if that's less (`-ctx` changes it). It asks every server mtop knows for the model; `-openai http://127.0.0.1:8080/v1` picks one. Tested on Ollama, llama.cpp and vLLM, which needs `--enable-auto-tool-choice` and the `--tool-call-parser` for your model.
+
+Results are saved in `~/.mtop/agent`. After a new quant, driver or Ollama version, run it again and `mtop agent -last qwen3:8b` shows what changed. Models don't answer the same way twice, so it only says better or worse when the difference is bigger than chance. `-md` prints a Markdown table for an issue or a post, and `-card out.svg` draws this:
+
+![mtop agent's results for two models](docs/img/agent.svg)
+
+The jobs are JavaScript, and mtop runs the code itself in a sandbox with no disk or network. They're in [internal/agent/tasks](internal/agent/tasks) if you want to see what's asked. It's a test of small edits with tools: 14 jobs can tell a model that works from one that doesn't, and can't rank two good ones.
 
 ## Comparing models
 
@@ -85,7 +144,7 @@ tok/s is decode speed; TOTAL is wall-clock and includes the model load on the fi
 -listen       proxy listen address        (default 127.0.0.1:4321)
 -target       proxy upstream              (defaults to the ollama url)
 -idle-unload  unload models idle this long, e.g. 15m (default off)
--notify       desktop notification on a gpu alert, cpu offload, or context overflow
+-notify       desktop notification on a gpu alert, cpu offload, context overflow, or an agent stuck in a loop
 -history      keep recent requests across restarts (~/.mtop/history.jsonl)
 -mem-alert    gpu memory percent for the alert line (default 93)
 -temp-alert   gpu temperature for the alert line (default 87)

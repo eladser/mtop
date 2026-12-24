@@ -2,8 +2,17 @@
 
 ## Unreleased
 
+### Added
+- `mtop agent <model>` gives a model 14 small coding jobs, 3 runs each, with tools to list, read, edit and write files and run the tests, and checks the result by running the code. The tasks are JavaScript and run inside mtop in a sandbox with no disk or network, so there's nothing to install. The scorecard lists passes per task and why runs failed, valid tool calls, edits applied, loops, prefill and decode speed at several context sizes, VRAM and energy, and ends with a verdict: small fixes and bigger jobs are each `good for` (80% of runs or more), `hit and miss on` (50% or more) or `not good for`. Several models run one after the other and end in a table side by side. `-quick` runs three tasks once, without a verdict. Tested on Ollama 0.32, llama.cpp b13044 and vLLM 0.35.0; `-openai` takes the url of any other OpenAI-style server.
+- Results are saved in `~/.mtop/agent` with the model's digest, quant, server version, driver and context. `mtop agent -last <model>` shows the last one and what changed since the run before, and says better or worse only when the 95% ranges of the two don't overlap. `-md` prints a Markdown table, `-card out.svg` draws an image, `-json` prints everything and `-keep` includes every message.
+- Agent health for live traffic through the proxy. The selected model shows `tools 97% valid · 1 loop`: calls to a tool that exists with the arguments it asks for, and how often the agent got stuck. The same call with the same result three times in a row, or two calls taking turns, turns the why-slow line into `agent repeating edit_file, 4x` until it moves on. Works with Ollama's `/api/chat`, `/v1/chat/completions` and `/v1/responses`.
+- `-notify` covers an agent stuck in a loop, at most once a minute per model.
+- `mtop_tool_calls_total` (`model`, `valid`) and `mtop_agent_loops_total` (`model`) in `/metrics`, with two new panels in the Grafana dashboard.
+- `mtop --demo` has an agent that gets stuck on an edit and recovers.
+
 ### Fixed
 - The proxy could cut off a response when the server answered before reading the whole request, an early 401 for example.
+- A one-token reply read as 1,000,000 tok/s, because Ollama and llama.cpp report 1µs for it. Those replies, and requests without a speed such as rejected ones, no longer count in the tok/s averages, percentiles and `mtop_tok_per_s`.
 
 ## 1.8.0 (2026-12-07)
 

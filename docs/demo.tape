@@ -1,23 +1,17 @@
-# vhs docs/demo.tape
+# vhs docs/demo.tape   (vhs v2: go install charm.land/vhs/v2@latest)
 #
 # no ollama, gpu or traffic needed, mtop --demo fakes all of it. Run from
 # the repo root with a built ./mtop.exe (./mtop elsewhere). The scenario
-# loops every 40s and the cues below are tuned to it: live rows from the
-# start, the cpu verdict and context fit on qwen3:8b, the thermal throttle line from
-# ~20s, the queue verdict on the llama.cpp row from ~32s. The window has
-# to be at least 100x30; Height 720 is about 31 rows at FontSize 18.
+# loops every 40s and the cues below are tuned to it: live rows and the cpu
+# verdict on qwen3:8b from the start, the agent going in circles on
+# llama3.1:8b from ~10s to ~13s, the thermal throttle line from ~20s, the
+# queue verdict on the llama.cpp row from ~32s. The window has to be at
+# least 100x30; Height 720 is about 31 rows at FontSize 18.
 #
-# vhs 0.12 on windows records the frames but doesn't write the gif, so
-# the frames go to a folder too (on the same drive as %TEMP%, or they
-# silently go missing):
-#   ffmpeg -y -framerate 10 -i $TEMP/mtop-frames-demo/frame-text-%05d.png -framerate 10 -i $TEMP/mtop-frames-demo/frame-cursor-%05d.png \
-#     -filter_complex "[0][1]overlay,crop=1111:612:0:0,fps=8,split[a][b];[a]palettegen=max_colors=40:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" docs/img/demo.gif
-#
-# the crop drops the empty bottom of the 31-row window (the footer ends at y=600).
+# vhs writes demo-raw.gif, this crops the empty bottom rows and shrinks it:
+#   ffmpeg -y -i demo-raw.gif -filter_complex "crop=1106:624:20:16,fps=8,split[a][b];[a]palettegen=max_colors=40:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" docs/img/demo.gif
 
-# machine-specific: edit to a folder on the same drive as %TEMP%
-Output "C:/Users/Elads/AppData/Local/Temp/mtop-frames-demo/"
-Output docs/img/demo.gif
+Output demo-raw.gif
 
 Set Shell "powershell"
 Set FontFamily "Cascadia Mono"
@@ -37,11 +31,17 @@ Enter
 Sleep 1.5s
 Show
 
-# live rows streaming, then the qwen3:8b offload verdict and fit
-Sleep 3s
+# live rows streaming, qwen3:8b with 38% on the CPU
+Sleep 1s
 Type "j"
 Type "j"
-Sleep 17s
+Sleep 6s
+
+# the agent on llama3.1:8b gets stuck on edit_file, then moves on
+Type "k"
+Sleep 6.5s
+Type "j"
+Sleep 6.5s
 
 # thermal throttle line is up by now (3-poll debounce); the queue verdict
 # on the llama.cpp row needs ~32s into the loop
