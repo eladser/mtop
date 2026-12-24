@@ -58,8 +58,10 @@ test('typing is one step', () => { const e = createEditor(); e.insert(0, 'a'); e
 test('an insert elsewhere is its own step', () => { const e = createEditor(); e.insert(0, 'ab'); e.insert(0, 'x'); e.undo(); eq(e.text(), 'ab'); });
 test('undo ends the typing', () => { const e = createEditor(); e.insert(0, 'ab'); e.remove(1, 1); e.undo(); e.insert(2, 'c'); e.undo(); eq(e.text(), 'ab'); });
 test('redo ends the typing', () => { const e = createEditor(); e.insert(0, 'ab'); e.undo(); e.redo(); e.insert(2, 'c'); e.undo(); eq(e.text(), 'ab'); });
+test('remove ends the typing', () => { const e = createEditor('xyz'); e.insert(0, 'ab'); e.remove(3, 1); e.insert(2, 'c'); e.undo(); eq(e.text(), 'abxz'); });
 test('save ends the typing', () => { const e = createEditor(); e.insert(0, 'a'); e.save(); e.insert(1, 'b'); eq(e.dirty(), true); e.undo(); eq(e.text(), 'a'); eq(e.dirty(), false); });
 test('dirty', () => { const e = createEditor('x'); eq(e.dirty(), false); e.insert(1, 'y'); eq(e.dirty(), true); e.undo(); eq(e.dirty(), false); e.redo(); e.save(); eq(e.dirty(), false); e.undo(); eq(e.dirty(), true); });
+test('dirty goes by the text', () => { const e = createEditor('x'); e.remove(0, 1); e.insert(0, 'x'); eq(e.dirty(), false); e.insert(1, 'y'); e.save(); e.undo(); e.insert(1, 'z'); eq(e.dirty(), true); });
 test('title', () => { const e = createEditor(); eq(title(e, 'notes'), 'notes'); e.insert(0, 'a'); eq(title(e, 'notes'), '* notes'); });
 -- fix/editor.js --
 const { apply, invert } = require('./text');
@@ -216,6 +218,113 @@ function createEditor(text = '') {
 
 module.exports = { createEditor };
 -- wrong2/title.js --
+function title(editor, name) {
+  return (editor.dirty() ? '* ' : '') + name;
+}
+
+module.exports = { title };
+-- wrong3/editor.js --
+const { apply, invert } = require('./text');
+
+function createEditor(text = '') {
+  const undos = [];
+  const redos = [];
+  let saved = text;
+  let end = -1; // where the last insert stopped, if typing can go on there
+
+  function change(edit) {
+    undos.push(invert(text, edit));
+    redos.length = 0;
+    text = apply(text, edit);
+  }
+
+  function step(from, to) {
+    const edit = from.pop();
+    end = -1;
+    if (!edit) return false;
+    to.push(invert(text, edit));
+    text = apply(text, edit);
+    return true;
+  }
+
+  return {
+    text: () => text,
+    insert(at, ins) {
+      if (at === end) {
+        undos[undos.length - 1].del += ins.length;
+        text = apply(text, { at, del: 0, ins });
+      } else {
+        change({ at, del: 0, ins });
+      }
+      end = at + ins.length;
+    },
+    remove: (at, del) => change({ at, del, ins: '' }),
+    undo: () => step(undos, redos),
+    redo: () => step(redos, undos),
+    save() {
+      saved = text;
+      end = -1;
+    },
+    dirty: () => text !== saved,
+  };
+}
+
+module.exports = { createEditor };
+-- wrong3/title.js --
+function title(editor, name) {
+  return (editor.dirty() ? '* ' : '') + name;
+}
+
+module.exports = { title };
+-- wrong4/editor.js --
+const { apply, invert } = require('./text');
+
+function createEditor(text = '') {
+  const undos = [];
+  const redos = [];
+  let saved = 0;
+  let end = -1; // where the last insert stopped, if typing can go on there
+
+  function change(edit) {
+    undos.push(invert(text, edit));
+    redos.length = 0;
+    text = apply(text, edit);
+    end = -1;
+  }
+
+  function step(from, to) {
+    const edit = from.pop();
+    end = -1;
+    if (!edit) return false;
+    to.push(invert(text, edit));
+    text = apply(text, edit);
+    return true;
+  }
+
+  return {
+    text: () => text,
+    insert(at, ins) {
+      if (at === end) {
+        undos[undos.length - 1].del += ins.length;
+        text = apply(text, { at, del: 0, ins });
+      } else {
+        change({ at, del: 0, ins });
+      }
+      end = at + ins.length;
+    },
+    remove: (at, del) => change({ at, del, ins: '' }),
+    undo: () => step(undos, redos),
+    redo: () => step(redos, undos),
+    save() {
+      saved = undos.length;
+      end = -1;
+    },
+    dirty: () => undos.length !== saved,
+  };
+}
+
+module.exports = { createEditor };
+-- wrong4/title.js --
 function title(editor, name) {
   return (editor.dirty() ? '* ' : '') + name;
 }

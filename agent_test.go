@@ -94,10 +94,20 @@ func TestFindServer(t *testing.T) {
 	}
 }
 
-// Only a model that wasn't loaded before gets unloaded after.
+// Only a model that wasn't loaded before gets unloaded after, and when
+// mtop can't tell, it stays.
 func TestUnloadsItsOwn(t *testing.T) {
-	for _, was := range []bool{false, true} {
-		loaded, unloads := was, 0
+	for _, c := range []struct {
+		name        string
+		was, broken bool
+		want        int
+	}{
+		{"m", false, false, 1},
+		{"m", true, false, 0},
+		{"library/M:latest", true, false, 0},
+		{"m", true, true, 0},
+	} {
+		loaded, unloads := c.was, 0
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/api/chat":
@@ -106,18 +116,22 @@ func TestUnloadsItsOwn(t *testing.T) {
 			case "/api/generate":
 				unloads++
 			case "/api/ps":
+				if c.broken {
+					w.WriteHeader(500)
+					return
+				}
 				if loaded {
-					fmt.Fprint(w, `{"models":[{"name":"m","context_length":8192}]}`)
+					fmt.Fprint(w, `{"models":[{"name":"m:latest","context_length":8192}]}`)
 					return
 				}
 				fmt.Fprint(w, `{"models":[]}`)
 			}
 		}))
 		no := func() ([]gpu.Stats, error) { return nil, nil }
-		_, err := testModel(context.Background(), io.Discard, server{"ollama", srv.URL, true}, "m", agent.Tasks()[:1], 1, 1, 8192, time.Minute, no)
+		_, err := testModel(context.Background(), io.Discard, server{"ollama", srv.URL, true}, c.name, agent.Tasks()[:1], 1, 1, 8192, time.Minute, no)
 		srv.Close()
-		if err != nil || (unloads == 1) == was || unloads > 1 {
-			t.Errorf("loaded before %v: %d unloads, %v", was, unloads, err)
+		if err != nil || unloads != c.want {
+			t.Errorf("%+v: %d unloads, %v", c, unloads, err)
 		}
 	}
 }

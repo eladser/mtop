@@ -47,6 +47,9 @@ func runAgent(args []string) {
 		fmt.Fprintln(os.Stderr, a...)
 		os.Exit(code)
 	}
+	if *keep && !*asJSON {
+		fail(2, "-keep needs -json")
+	}
 	if len(models) == 0 || *runs < 1 || *ctxLen < 0 || *limit <= 0 {
 		fs.Usage()
 		os.Exit(2)
@@ -121,14 +124,21 @@ func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []
 	cl := &chat.Client{Base: s.base, Ollama: s.ollama}
 	m := agent.Model{Name: name, Chat: cl.Chat, Timeout: limit}
 	c := agent.Card{Version: agent.Version, Model: name, Server: s.name, Each: runs}
-	if s.ollama && s.row(name).Name == "" {
+	if s.ollama {
 		// Ollama keeps it for minutes, in the way of the next model and in
 		// its memory figures. One that was already loaded is someone's.
-		defer func() {
-			if err := ollama.New(strings.TrimRight(s.base, "/")).Unload(name); err != nil {
-				fmt.Fprintf(os.Stderr, "%s is still loaded: %v\n", name, err)
-			}
-		}()
+		oll := ollama.New(strings.TrimRight(s.base, "/"))
+		if there, err := isLoaded(oll, name); err == nil && !there {
+			defer func() {
+				there, err := isLoaded(oll, name)
+				if there {
+					err = oll.Unload(name)
+				}
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "%s may still be loaded: %v\n", name, err)
+				}
+			}()
+		}
 	}
 	if err := load(ctx, &m, &c, s, ctxLen, gpus); err != nil {
 		return c, err
@@ -162,6 +172,15 @@ func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []
 	}
 	fmt.Fprintln(w)
 	return c, err
+}
+
+// isLoaded goes by what Ollama takes as the same name.
+func isLoaded(c *ollama.Client, name string) (bool, error) {
+	ms, err := c.Loaded()
+	clean := func(s string) string {
+		return strings.TrimSuffix(strings.TrimPrefix(strings.ToLower(s), "library/"), ":latest")
+	}
+	return slices.ContainsFunc(ms, func(m ollama.Model) bool { return clean(m.Name) == clean(name) }), err
 }
 
 type readGPU = func() ([]gpu.Stats, error)

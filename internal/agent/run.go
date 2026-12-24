@@ -108,7 +108,7 @@ func (m Model) Try(ctx context.Context, t Task, seed int) (Run, error) {
 		if m.Ctx > 0 {
 			// vLLM refuses a request whose limit doesn't fit, and Ollama
 			// drops the start of the conversation to make room
-			left := m.Ctx - used
+			left := m.Ctx - used - 512 // the estimates below can fall short
 			for _, x := range r.Msgs[sent:] {
 				left -= len(x.Content)/3 + 8
 			}
