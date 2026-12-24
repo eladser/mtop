@@ -92,7 +92,7 @@ func (s *Scanner) Scan() (rows []Row, alive []string, ollErr error) {
 			// mlx models' metadata comes from config.json, not a gguf; a remote
 			// box's model isn't on the GPU mtop reads
 			var sh ollama.Shape
-			if m.Runner != "mlx" && local(HostPort(oll.Host())) {
+			if m.Runner != "mlx" && Local(HostPort(oll.Host())) {
 				sh = oll.Shape(m.Name, m.Digest)
 			}
 			rows = append(rows, Row{

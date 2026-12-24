@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/eladser/mtop/internal/gpu"
 )
 
 // Card is everything one model did.
@@ -13,9 +15,16 @@ type Card struct {
 	Version int // of the task set
 	Model   string
 	Server  string
-	Ctx     int `json:",omitempty"` // 0 when the server decides
-	Each    int // runs per task
+	Quant   string `json:",omitempty"`
+	GPU     string `json:",omitempty"` // empty when the server is another machine
+	CPU     int    `json:",omitempty"` // percent of the model that isn't on the GPU
+	VRAM    int64  `json:",omitempty"` // bytes the model takes
+	Ctx     int    `json:",omitempty"` // 0 when the server doesn't say
+	DefCtx  int    `json:",omitempty"` // what the server loads without being asked
+	Each    int    // runs per task
 	Runs    []Run
+	Speeds  []Speed `json:",omitempty"`
+	Usage   Usage
 	Skipped []string `json:",omitempty"` // tasks that don't fit the context
 }
 
@@ -58,12 +67,31 @@ func (c Card) of(id string) (rs []Run) {
 }
 
 func (c Card) Head() string {
-	s := c.Model + "  " + c.Server
-	if c.Ctx > 0 {
-		s += fmt.Sprintf("  ctx %dk", c.Ctx>>10)
+	parts := []string{c.Model}
+	if c.Quant != "" {
+		parts = append(parts, c.Quant)
 	}
-	return s + "  " + count(c.Each, "run") + " a task\n\n"
+	parts = append(parts, c.Server)
+	if c.GPU != "" {
+		parts = append(parts, c.GPU)
+	}
+	if c.Ctx > 0 {
+		parts = append(parts, "ctx "+kTok(c.Ctx))
+	}
+	switch {
+	case c.CPU > 0:
+		parts = append(parts, fmt.Sprintf("%d%% on CPU", c.CPU))
+	case c.VRAM > 0:
+		parts = append(parts, "all on GPU")
+	}
+	s := strings.Join(append(parts, count(c.Each, "run")+" a task"), "  ") + "\n"
+	if c.DefCtx > 0 && c.DefCtx < c.Ctx {
+		s += fmt.Sprintf("on its own this server loads it with ctx %s, so set num_ctx to get these results\n", kTok(c.DefCtx))
+	}
+	return s + "\n"
 }
+
+func kTok(n int) string { return fmt.Sprintf("%dk", n>>10) }
 
 const wide = 36
 
@@ -164,7 +192,48 @@ func (c Card) Foot() string {
 	fmt.Fprintf(&b, "  edits       %d/%d applied\n", t.Applied, t.Edits)
 	fmt.Fprintf(&b, "  loops       %d/%d runs\n", t.Loops, t.Runs)
 	fmt.Fprintf(&b, "  quit early  %d/%d runs\n", t.Quit, t.Runs)
+	if u := c.Usage; u.Total > 0 {
+		fmt.Fprintf(&b, "  gpu         peak %.1f of %.0f GB", float64(u.Peak)/1024, float64(u.Total)/1024)
+		if u.Joules > 0 && t.Pass > 0 {
+			fmt.Fprintf(&b, ", %.2g Wh per finished task", u.Joules/3600/float64(t.Pass))
+		}
+		if s := throttled(u.Throttle); s != "" {
+			b.WriteString(", slowed down by " + s)
+		}
+		b.WriteString("\n")
+	}
 	return b.String()
+}
+
+func throttled(bits uint8) string {
+	switch {
+	case bits&gpu.ThrottleThermal != 0:
+		return "heat"
+	case bits&gpu.ThrottlePower != 0:
+		return "the power supply"
+	case bits != 0:
+		return "the hardware"
+	}
+	return ""
+}
+
+func (c Card) SpeedTable() string {
+	if len(c.Speeds) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n  %-6s %14s %14s %12s\n", "ctx", "prefill", "decode", "first token")
+	for _, s := range c.Speeds {
+		fmt.Fprintf(&b, "  %-6s %14s %14s %11.1fs\n", kTok(s.Ctx), tokS(s.Prefill), tokS(s.Decode), s.First.Seconds())
+	}
+	return b.String()
+}
+
+func tokS(f float64) string {
+	if f <= 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%.0f tok/s", f)
 }
 
 // Compare puts several cards side by side.

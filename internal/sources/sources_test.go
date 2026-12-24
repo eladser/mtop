@@ -872,8 +872,8 @@ func TestLocal(t *testing.T) {
 		"127.0.0.1:11434": true, "localhost:11434": true, "[::1]:11434": true, "0.0.0.0:11434": true,
 		"10.0.0.5:11434": false, "gpu-box:11434": false, "localhost": true,
 	} {
-		if local(hp) != want {
-			t.Errorf("local(%q) = %v", hp, !want)
+		if Local(hp) != want {
+			t.Errorf("Local(%q) = %v", hp, !want)
 		}
 	}
 }
@@ -897,7 +897,7 @@ func TestScanFitForLocalOllama(t *testing.T) {
 	if len(rows) != 1 || rows[0].KV != 16+1 || rows[0].CtxMax != 8192 || rows[0].Mem != 2000 {
 		t.Fatalf("local row: %+v", rows[0])
 	}
-	// a remote host never gets here; local() is covered on its own above
+	// a remote host never gets here; Local() is covered on its own above
 	New([]*ollama.Client{ollama.New(srv.URL)}, "", "", "", "", "", "").Scan()
 	if shows != 2 {
 		t.Fatalf("%d /api/show calls, want one per scanner", shows)
