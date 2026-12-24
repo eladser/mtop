@@ -20,6 +20,7 @@ type Kind uint8
 const (
 	CtxFull Kind = iota + 1
 	CtxCut
+	Loop
 	CPU
 	Queue
 	CtxNear
@@ -63,6 +64,10 @@ type Model struct {
 	Slots   int   // 0 when unknown
 	Flights int   // proxy requests in flight matched to this model
 	Reqs    []Req // finished requests matched to this model, any order
+
+	Loop   string // the tool its agent keeps calling, "" when it isn't
+	Times  int
+	LoopAt time.Time
 }
 
 type state struct {
@@ -174,6 +179,8 @@ func (t *Tracker) eval(now, cut time.Time, s *state, m Model) (Verdict, bool) {
 		return Verdict{CtxFull, Red, "rejected: context full"}, true
 	case trunc != nil:
 		return Verdict{CtxCut, Red, "prompt cut to fit context"}, true
+	case m.Loop != "" && now.Sub(m.LoopAt) < failWindow && !m.LoopAt.Before(cut):
+		return Verdict{Loop, Red, fmt.Sprintf("agent repeating %s, %dx", m.Loop, m.Times)}, true
 	case m.VRAM > 0 && m.CPU >= 10 && m.CPU <= 99:
 		return Verdict{CPU, Red, fmt.Sprintf("%d%% of model on CPU", m.CPU)}, true
 	case s.queued:

@@ -79,6 +79,10 @@ type App struct {
 	lastOverflowCheck  time.Time            // requests older than this were already considered
 	lastOverflowNotify map[string]time.Time // per-model cooldown for ctx-overflow notifications
 
+	agents    map[string]proxy.Agent // tool calls and loops per model name, from the last poll
+	loopsSeen map[string]int
+	loopNoted map[string]time.Time
+
 	live map[uint64][]liveSample // recent chunk counts per in-flight request
 }
 
@@ -87,7 +91,8 @@ type trace struct{ util, mem []float64 }
 func New(scan Scanner, g GPU, store *proxy.Store, listen, version string, idleAfter time.Duration, notify func(string), memAlert, tempAlert int, inspect bool) *App {
 	return &App{scan: scan, gpu: g, store: store, listen: listen, version: version,
 		idleAfter: idleAfter, notify: notify, memAlert: memAlert, tempAlert: tempAlert, inspect: inspect, now: time.Now,
-		seen: map[string]time.Time{}, gpuHist: map[string]*trace{}, lastOverflowNotify: map[string]time.Time{}}
+		seen: map[string]time.Time{}, gpuHist: map[string]*trace{}, lastOverflowNotify: map[string]time.Time{},
+		loopsSeen: map[string]int{}, loopNoted: map[string]time.Time{}}
 }
 
 type tick struct{}
@@ -220,6 +225,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.judge()
 		a.addEnergy()
 		a.notifyOverflow()
+		a.notifyLoops()
 		// fire a desktop notification when an alert first shows up, and
 		// again only if the alert text changes
 		if note := a.gpuAlert(); a.notify != nil && note != "" && note != a.lastNote {
@@ -309,6 +315,9 @@ func (a *App) reqRows() int {
 		models++
 	}
 	if a.fitLine(lineW) != "" {
+		models++
+	}
+	if a.agentLine(lineW) != "" {
 		models++
 	}
 	gpus := len(a.gpus)*2 + 1 + a.throttleLines() // header+rows vs name+stats per gpu
@@ -485,6 +494,9 @@ func (a *App) modelsPane(w int) string {
 			b.WriteString("\n" + verdictStyle(v.Level).Render(l))
 		}
 		if l := a.fitLine(lineW); l != "" {
+			b.WriteString("\n" + dimSt.Render(l))
+		}
+		if l := a.agentLine(lineW); l != "" {
 			b.WriteString("\n" + dimSt.Render(l))
 		}
 	}

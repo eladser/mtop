@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eladser/mtop/internal/chat"
+	"github.com/eladser/mtop/internal/repeat"
 )
 
 const system = `You are a coding agent working on a small JavaScript project. You can only see and change it through the tools. Read a file before you change it. When the job is done, answer with one short sentence and no tool call.`
@@ -210,18 +211,6 @@ func key(c chat.Call, out string) string {
 // three times in a row. The keys hold results too, so running the tests
 // again after an edit isn't a repeat.
 func Repeats(keys []string) bool {
-	for _, n := range []int{1, 2} {
-		if len(keys) < 3*n {
-			continue
-		}
-		last := keys[len(keys)-3*n:]
-		same := true
-		for i := n; i < len(last); i++ {
-			same = same && last[i] == last[i-n]
-		}
-		if same {
-			return true
-		}
-	}
-	return false
+	n, _ := repeat.Tail(keys)
+	return n >= repeat.Loop
 }
