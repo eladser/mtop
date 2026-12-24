@@ -99,7 +99,7 @@ func one(base, prompt, model string) Result {
 	}
 	r.OutTk = d.EvalCount
 	r.Total = time.Duration(d.TotalDuration)
-	if d.EvalDuration > 0 {
+	if d.EvalCount > 1 && d.EvalDuration > 0 { // one token comes with a made-up 1µs
 		r.TokSec = float64(d.EvalCount) / (float64(d.EvalDuration) / 1e9)
 	}
 	return r

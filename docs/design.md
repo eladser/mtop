@@ -56,13 +56,15 @@ mtop only touches the sleep-exempt llama.cpp endpoints (`/health`, `/props`, `/m
 
 `mtop compare "<prompt>" model...` is a separate subcommand, not part of the dashboard. It sends the prompt to each model in turn (sequential, so they don't share the GPU mid-run) and prints tok/s, tokens, and total time, fastest first. Useful for "is the bigger model actually worth the slowdown" without eyeballing the requests pane.
 
+`mtop agent <model>...` is the other subcommand. It gives a model 14 small coding tasks with five tools (list, read, edit, write, run tests) and judges the result by running hidden tests, never by reading the answer. The tasks are JavaScript because goja runs it in-process: nothing to install, and code a model wrote gets no disk, network or process access. Each check runs in a child process of mtop itself, so an endless loop or a memory blowup can be killed. Every task ships with a reference fix and wrong ones, and CI proves the tests accept the first and reject the rest. Ollama goes through `/api/chat`, the only route there that can set the context size, everything else through `/v1/chat/completions`. A run ends at 20 turns, 32k output tokens, 15 minutes or a loop. The verdict needs all the tasks and three runs of each, since the same seed doesn't repeat exactly. Results land in `~/.mtop/agent`, one JSON file per test, and `-last` compares two of them by their 95% ranges.
+
 With `-history` the proxied requests get appended to `~/.mtop/history.jsonl` and read back on the next start, so the stats panes aren't empty after a restart. The file is trimmed to the last 256 on load. `-notify` fires a desktop notification (osascript, notify-send, or a powershell toast, whatever the OS has) the first time a GPU crosses the alert line.
 
 `-ollama` takes a comma-list to watch several boxes at once; rows get tagged by host. `-inspect` keeps the prompt and completion text (control bytes stripped so a model can't smuggle escape sequences into the terminal, 2 KB cap) so pressing `i` shows the last request in full with its load/prompt/decode split. The GPU pane carries util and memory sparklines, and the TOK/S line totals session watt-hours and tokens-per-Wh from GPU power, an estimate since it reads the whole card, not just inference.
 
 ## Stack
 
-Go + bubbletea + lipgloss. It's what this genre of tool is built with, the rendering problems are solved, and it cross-compiles to single static binaries for all three platforms in one CI job.
+Go + bubbletea + lipgloss. It's what this genre of tool is built with, the rendering problems are solved, and it cross-compiles to single static binaries for all three platforms in one CI job. goja, a JavaScript engine in Go, runs the code in `mtop agent`; it takes the download from about 3.6 to 7 MB.
 
 ## Unloading models
 

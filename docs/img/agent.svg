@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="649" height="722" viewBox="0 0 649 722" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" xml:space="preserve">
+<rect width="100%" height="100%" rx="8" fill="#0D1117"/>
+<text x="32.0" y="46.0" font-size="16" fill="#4ECDC4" text-anchor="start">mtop agent</text>
+<text x="391.6" y="46.0" font-size="13" fill="#E6EDF3" text-anchor="middle">gpt-oss:20b</text>
+<text x="391.6" y="64.0" font-size="12" fill="#9198A1" text-anchor="middle">MXFP4</text>
+<text x="542.0" y="46.0" font-size="13" fill="#E6EDF3" text-anchor="middle">qwen3:8b</text>
+<text x="542.0" y="64.0" font-size="12" fill="#9198A1" text-anchor="middle">Q4_K_M</text>
+<path d="M32 78.0H617.2" stroke="#2A313C"/>
+<text x="32.0" y="100.0" font-size="13" fill="#E6EDF3" text-anchor="start">fix a one-line bug</text>
+<circle cx="375.6" cy="96.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="96.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="96.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="96.0" r="5" fill="#4ECDC4"/>
+<circle cx="542.0" cy="96.0" r="5" fill="#4ECDC4"/>
+<circle cx="558.0" cy="96.0" r="5" fill="#4ECDC4"/>
+<text x="32.0" y="126.0" font-size="13" fill="#E6EDF3" text-anchor="start">add a parameter</text>
+<circle cx="375.6" cy="122.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="122.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="122.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="122.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="542.0" cy="122.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="558.0" cy="122.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<text x="32.0" y="152.0" font-size="13" fill="#E6EDF3" text-anchor="start">rename across files</text>
+<circle cx="375.6" cy="148.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="148.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="148.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="148.0" r="5" fill="#4ECDC4"/>
+<circle cx="542.0" cy="148.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="558.0" cy="148.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<text x="32.0" y="178.0" font-size="13" fill="#E6EDF3" text-anchor="start">edit one of two look-alikes</text>
+<circle cx="375.6" cy="174.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="174.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="174.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="174.0" r="5" fill="#4ECDC4"/>
+<circle cx="542.0" cy="174.0" r="5" fill="#4ECDC4"/>
+<circle cx="558.0" cy="174.0" r="5" fill="#4ECDC4"/>
+<text x="32.0" y="204.0" font-size="13" fill="#E6EDF3" text-anchor="start">quotes and backslashes</text>
+<circle cx="375.6" cy="200.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="200.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="200.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="200.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="542.0" cy="200.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="558.0" cy="200.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<text x="32.0" y="230.0" font-size="13" fill="#E6EDF3" text-anchor="start">fix from a failing test</text>
+<circle cx="375.6" cy="226.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="226.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="226.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="226.0" r="5" fill="#4ECDC4"/>
+<circle cx="542.0" cy="226.0" r="5" fill="#4ECDC4"/>
+<circle cx="558.0" cy="226.0" r="5" fill="#4ECDC4"/>
+<text x="32.0" y="256.0" font-size="13" fill="#E6EDF3" text-anchor="start">the file isn&#39;t what you were told</text>
+<circle cx="375.6" cy="252.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="252.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="252.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="252.0" r="5" fill="#4ECDC4"/>
+<circle cx="542.0" cy="252.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="558.0" cy="252.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<text x="32.0" y="282.0" font-size="13" fill="#E6EDF3" text-anchor="start">find the right file</text>
+<circle cx="375.6" cy="278.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="278.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="278.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="278.0" r="5" fill="#4ECDC4"/>
+<circle cx="542.0" cy="278.0" r="5" fill="#4ECDC4"/>
+<circle cx="558.0" cy="278.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<text x="32.0" y="308.0" font-size="13" fill="#E6EDF3" text-anchor="start">leave correct code alone</text>
+<circle cx="375.6" cy="304.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="304.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="304.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="304.0" r="5" fill="#4ECDC4"/>
+<circle cx="542.0" cy="304.0" r="5" fill="#4ECDC4"/>
+<circle cx="558.0" cy="304.0" r="5" fill="#4ECDC4"/>
+<text x="32.0" y="334.0" font-size="13" fill="#E6EDF3" text-anchor="start">a small bug after a long read</text>
+<circle cx="375.6" cy="330.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="330.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="330.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="330.0" r="5" fill="#4ECDC4"/>
+<circle cx="542.0" cy="330.0" r="5" fill="#4ECDC4"/>
+<circle cx="558.0" cy="330.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<text x="32.0" y="360.0" font-size="13" fill="#E6EDF3" text-anchor="start">a bug far from where it shows</text>
+<circle cx="375.6" cy="356.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="356.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="356.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="356.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="542.0" cy="356.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="558.0" cy="356.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<text x="32.0" y="386.0" font-size="13" fill="#E6EDF3" text-anchor="start">a feature with several rules</text>
+<circle cx="375.6" cy="382.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="382.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="407.6" cy="382.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="526.0" cy="382.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="542.0" cy="382.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="558.0" cy="382.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<text x="32.0" y="412.0" font-size="13" fill="#E6EDF3" text-anchor="start">merge copies that differ</text>
+<circle cx="375.6" cy="408.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="408.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="408.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="408.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="542.0" cy="408.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="558.0" cy="408.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<text x="32.0" y="438.0" font-size="13" fill="#E6EDF3" text-anchor="start">docs that are out of date</text>
+<circle cx="375.6" cy="434.0" r="5" fill="#4ECDC4"/>
+<circle cx="391.6" cy="434.0" r="5" fill="#4ECDC4"/>
+<circle cx="407.6" cy="434.0" r="5" fill="#4ECDC4"/>
+<circle cx="526.0" cy="434.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="542.0" cy="434.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<circle cx="558.0" cy="434.0" r="4.25" fill="none" stroke="#6E7681" stroke-width="1.5"/>
+<path d="M32 454.0H617.2" stroke="#2A313C"/>
+<text x="32.0" y="476.0" font-size="13" fill="#9198A1" text-anchor="start">tasks finished</text>
+<text x="391.6" y="476.0" font-size="13" fill="#E6EDF3" text-anchor="middle">40/42</text>
+<text x="542.0" y="476.0" font-size="13" fill="#E6EDF3" text-anchor="middle">18/42</text>
+<text x="32.0" y="502.0" font-size="13" fill="#9198A1" text-anchor="start">edits applied</text>
+<text x="391.6" y="502.0" font-size="13" fill="#E6EDF3" text-anchor="middle">73/76</text>
+<text x="542.0" y="502.0" font-size="13" fill="#E6EDF3" text-anchor="middle">46/111</text>
+<text x="32.0" y="528.0" font-size="13" fill="#9198A1" text-anchor="start">decode</text>
+<text x="391.6" y="528.0" font-size="13" fill="#E6EDF3" text-anchor="middle">227 tok/s at 32k</text>
+<text x="542.0" y="528.0" font-size="13" fill="#E6EDF3" text-anchor="middle">148 tok/s at 32k</text>
+<path d="M32 544.0H617.2" stroke="#2A313C"/>
+<text x="32.0" y="568.0" font-size="13" fill="#E6EDF3" text-anchor="start">gpt-oss:20b</text>
+<text x="142.6" y="568.0" font-size="13" fill="#E6EDF3" text-anchor="start">good for small fixes and bigger jobs</text>
+<text x="142.6" y="585.0" font-size="12" fill="#9198A1" text-anchor="start">1 of 2 failed runs got stuck repeating a call</text>
+<text x="32.0" y="609.0" font-size="13" fill="#E6EDF3" text-anchor="start">qwen3:8b</text>
+<text x="142.6" y="609.0" font-size="13" fill="#E6EDF3" text-anchor="start">hit and miss on small fixes, not good for bigger jobs</text>
+<text x="142.6" y="626.0" font-size="12" fill="#9198A1" text-anchor="start">56 of 84 edits in failed runs didn&#39;t match the file</text>
+<text x="32.0" y="658.0" font-size="12" fill="#9198A1" text-anchor="start">each dot is a run, filled if it passed</text>
+<text x="32.0" y="678.0" font-size="12" fill="#9198A1" text-anchor="start">ollama 0.32.13, RTX 5090 32 GB, ctx 32k, 3 runs a task, task set 1</text>
+<text x="32.0" y="698.0" font-size="12" fill="#9198A1" text-anchor="start">github.com/eladser/mtop</text>
+</svg>
