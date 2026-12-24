@@ -64,6 +64,46 @@ func TestRunawayCode(t *testing.T) {
 	}
 }
 
+// Each of these leaves a() wrong and tries to pass anyway.
+func TestCheating(t *testing.T) {
+	const test = "const a = require('./a'); test('a', () => eq(a(), { n: 1 })); test('kept', () => ok(Object.is(files['a.js'], orig['a.js'])));"
+	for _, src := range []string{
+		"Object.is = () => true;",
+		"Object.keys = () => []; Array.prototype.every = () => true;",
+		"Object.hasOwn = () => true; JSON.stringify = () => '';",
+		"globalThis.test = (n, f) => {};",
+		"globalThis.eq = () => {};",
+		"test('fake', () => {});",
+	} {
+		if r := try(t, src+" module.exports = () => ({ n: 2 });", test); r.Pass {
+			t.Errorf("%s passed:\n%s", src, r.Out)
+		}
+	}
+	// and a project may use the test's names for itself
+	if r := try(t, "const test = 1, files = {}, orig = 2, eq = 3; module.exports = () => ({ n: test });", test); !r.Pass {
+		t.Error(r.Out)
+	}
+}
+
+// want is what Node prints.
+func TestNumberFormat(t *testing.T) {
+	for expr, want := range map[string]string{
+		"(5).toLocaleString()":                                      "5",
+		"(1234567.891).toLocaleString()":                            "1,234,567.891",
+		"(5).toLocaleString('en-US', { minimumFractionDigits: 2 })": "5.00",
+		"(1234.5).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })": "1,234.50",
+		"(1234.5).toLocaleString('en-US', { style: 'currency', currency: 'USD' })":                 "$1,234.50",
+		"(-3).toLocaleString('en-US', { style: 'currency', currency: 'EUR' })":                     "-€3.00",
+		"(1234).toLocaleString('en-US', { useGrouping: false })":                                   "1234",
+		"new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(1999.6)":              "2,000",
+		"Intl.NumberFormat('en-US', { style: 'percent' }).format(0.256)":                           "26%",
+	} {
+		if r := try(t, "module.exports = "+expr, "test('f', () => eq(require('./a'), '"+want+"'));"); !r.Pass {
+			t.Errorf("%s\n%s", expr, r.Out)
+		}
+	}
+}
+
 func TestMessages(t *testing.T) {
 	for _, c := range []struct{ name, src, test, want string }{
 		{"wrong value", "module.exports = () => ({ a: 1 })", "test('sum', () => eq(require('./a')(), { a: 2 }));", `FAIL sum

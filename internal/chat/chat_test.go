@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 var readTool = []Tool{{Name: "read_file", Desc: "Read a file",
@@ -75,6 +78,39 @@ func TestRecordedStreams(t *testing.T) {
 	}
 }
 
+// Arguments in pieces, on servers that count calls their own way.
+func TestCallPieces(t *testing.T) {
+	piece := func(i int, id, name, args string) string {
+		return fmt.Sprintf(`data: {"choices":[{"delta":{"tool_calls":[{"index":%d,"id":%q,"function":{"name":%q,"arguments":%q}}]}}]}`+"\n", i, id, name, args)
+	}
+	for name, second := range map[string]int{"from one": 2, "always zero": 0} {
+		first := min(second, 1)
+		url, _ := serve(t, 200, piece(first, "a", "x", "{")+piece(first, "", "", "}")+
+			piece(second, "b", "y", `{"k":`)+piece(second, "", "", "1}")+"data: [DONE]\n")
+		r, err := (&Client{Base: url}).Chat(context.Background(), Opts{}, nil, nil)
+		want := []Call{{"a", "x", "{}"}, {"b", "y", `{"k":1}`}}
+		if err != nil || !slices.Equal(r.Calls, want) {
+			t.Errorf("%s: %v %+v", name, err, r.Calls)
+		}
+	}
+}
+
+func TestDoneMeansDone(t *testing.T) {
+	hold := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"message":{"content":"hi"},"done":true}`+"\n")
+		w.(http.Flusher).Flush()
+		<-hold
+	}))
+	defer srv.Close()
+	defer close(hold)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if r, err := (&Client{Base: srv.URL, Ollama: true}).Chat(ctx, Opts{}, nil, nil); err != nil || r.Content != "hi" {
+		t.Fatalf("%v %+v", err, r)
+	}
+}
+
 func TestParallelCallsWithTheSameIndex(t *testing.T) {
 	url, _ := serve(t, 200, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"x","arguments":"{}"}}]}}]}
 data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"b","function":{"name":"y","arguments":"{}"}}]}}]}
@@ -101,6 +137,7 @@ func TestErrors(t *testing.T) {
 		{"plain text", false, 502, "bad gateway", false, "bad gateway"},
 		{"mid-stream, ollama", true, 200, `{"error":"runner died"}`, false, "runner died"},
 		{"mid-stream, sse", false, 200, `data: {"error":{"message":"slot gone"}}`, false, "slot gone"},
+		{"mid-stream, error line", false, 200, `error: {"message":"out of slots"}`, false, "out of slots"},
 		{"stream cut short", false, 200, `data: {"choices":[{"delta":{"content":"hal"}}]}`, false, "unexpected EOF"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

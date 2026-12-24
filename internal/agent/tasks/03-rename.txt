@@ -50,7 +50,8 @@ test('auth', () => { eq(require('./auth').isAdmin(1), true); eq(require('./auth'
 test('profile', () => { eq(require('./profile').title(1), 'Ada'); eq(require('./profile').title(9), 'Unknown'); });
 test('report', () => eq(require('./report').names(), ['Ada', 'Lin']));
 test('the old name is gone', () => {
-  const left = Object.keys(files).filter((f) => /\bgetUser\b/.test(files[f]));
+  const code = (s) => s.replace(/\/\*[^]*?\*\/|\/\/.*/g, '');
+  const left = Object.keys(files).filter((f) => /\bgetUser\b/.test(code(files[f])));
   ok(left.length === 0, 'getUser is still in ' + left.join(', '));
 });
 -- fix/users.js --
@@ -87,6 +88,48 @@ function title(id) {
 
 module.exports = { title };
 -- fix/report.js --
+const { findUser, getUsers } = require('./users');
+
+function names() {
+  return getUsers().map((u) => findUser(u.id).name);
+}
+
+module.exports = { names };
+-- fix2/users.js --
+const users = [
+  { id: 1, name: 'Ada', admin: true },
+  { id: 2, name: 'Lin', admin: false },
+];
+
+// was called getUser
+function findUser(id) {
+  return users.find((u) => u.id === id) || null;
+}
+
+function getUsers() {
+  return users.slice();
+}
+
+module.exports = { findUser, getUsers };
+-- fix2/auth.js --
+const { findUser } = require('./users');
+
+function isAdmin(id) {
+  const user = findUser(id);
+  return user !== null && user.admin;
+}
+
+module.exports = { isAdmin };
+-- fix2/profile.js --
+const users = require('./users');
+
+function title(id) {
+  const user = users.findUser(id);
+  return user ? user.name : 'Unknown';
+}
+
+module.exports = { title };
+-- fix2/report.js --
 const { findUser, getUsers } = require('./users');
 
 function names() {
