@@ -31,6 +31,7 @@ func runAgent(args []string) {
 	pick := fs.String("tasks", "", "only these tasks, by number or name, e.g. 1,3,escaping")
 	ctxLen := fs.Int("ctx", 0, "context to load the model with, ollama only (default 32k, or what fits on the GPU)")
 	limit := fs.Duration("timeout", agent.DefTime, "time limit for one run")
+	keep := fs.Bool("keep", false, "with -json, include every message of every run")
 	asJSON := fs.Bool("json", false, "print the results as JSON")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: mtop agent [flags] model [model ...]\n\nGives a model small coding tasks with tools and checks its work by running the code.")
@@ -45,6 +46,9 @@ func runAgent(args []string) {
 	fail := func(code int, a ...any) {
 		fmt.Fprintln(os.Stderr, a...)
 		os.Exit(code)
+	}
+	if *keep && !*asJSON {
+		fail(2, "-keep needs -json")
 	}
 	if len(models) == 0 || *runs < 1 || *ctxLen < 0 || *limit <= 0 {
 		fs.Usage()
@@ -97,6 +101,13 @@ func runAgent(args []string) {
 	}
 	switch {
 	case *asJSON:
+		for _, c := range cards {
+			for i := range c.Runs {
+				if !*keep {
+					c.Runs[i].Msgs = nil
+				}
+			}
+		}
 		b, _ := json.MarshalIndent(cards, "", "  ")
 		fmt.Println(string(b))
 	case len(cards) > 1:
@@ -113,6 +124,22 @@ func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []
 	cl := &chat.Client{Base: s.base, Ollama: s.ollama}
 	m := agent.Model{Name: name, Chat: cl.Chat, Timeout: limit}
 	c := agent.Card{Version: agent.Version, Model: name, Server: s.name, Each: runs}
+	if s.ollama {
+		// Ollama keeps it for minutes, in the way of the next model and in
+		// its memory figures. One that was already loaded is someone's.
+		oll := ollama.New(strings.TrimRight(s.base, "/"))
+		if there, err := isLoaded(oll, name); err == nil && !there {
+			defer func() {
+				there, err := isLoaded(oll, name)
+				if there {
+					err = oll.Unload(name)
+				}
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "%s may still be loaded: %v\n", name, err)
+				}
+			}()
+		}
+	}
 	if err := load(ctx, &m, &c, s, ctxLen, gpus); err != nil {
 		return c, err
 	}
@@ -145,6 +172,15 @@ func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []
 	}
 	fmt.Fprintln(w)
 	return c, err
+}
+
+// isLoaded goes by what Ollama takes as the same name.
+func isLoaded(c *ollama.Client, name string) (bool, error) {
+	ms, err := c.Loaded()
+	clean := func(s string) string {
+		return strings.TrimSuffix(strings.TrimPrefix(strings.ToLower(s), "library/"), ":latest")
+	}
+	return slices.ContainsFunc(ms, func(m ollama.Model) bool { return clean(m.Name) == clean(name) }), err
 }
 
 type readGPU = func() ([]gpu.Stats, error)

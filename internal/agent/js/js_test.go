@@ -64,6 +64,13 @@ func TestRunawayCode(t *testing.T) {
 	}
 }
 
+func TestNoChildOfAChild(t *testing.T) {
+	t.Setenv(inChild, "1")
+	if _, err := Run(nil, nil, ""); err == nil {
+		t.Fatal("started another one")
+	}
+}
+
 // Each of these leaves a() wrong and tries to pass anyway.
 func TestCheating(t *testing.T) {
 	const test = "const a = require('./a'); test('a', () => eq(a(), { n: 1 })); test('kept', () => ok(Object.is(files['a.js'], orig['a.js'])));"

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/eladser/mtop/internal/gpu"
@@ -166,7 +167,7 @@ func reason(t Task, r Run) string {
 	case r.NoMatch+r.ManyMatch > 0 && r.Applied == 0 && !r.Touched:
 		return noMatch
 	case r.End == Looped:
-		return "kept repeating " + r.LoopOn
+		return "kept repeating " + short(r.LoopOn, 40)
 	case r.End == Turns:
 		return fmt.Sprintf("not done after %d turns", maxTurns)
 	case r.End == Full:
@@ -201,6 +202,12 @@ func (c Card) Foot() string {
 			b.WriteString(", slowed down by " + s)
 		}
 		b.WriteString("\n")
+	}
+	if v, why := c.Verdict(); v != "" {
+		fmt.Fprintf(&b, "\n  verdict     %s\n", v)
+		if why != "" {
+			fmt.Fprintf(&b, "              %s\n", why)
+		}
 	}
 	return b.String()
 }
@@ -285,8 +292,15 @@ func count(n int, w string) string {
 	return fmt.Sprintf("%d %s", n, w)
 }
 
+// short also drops escape codes, since s can be whatever a model made up.
 func short(s string, n int) string {
 	s = strings.Join(strings.Fields(s), " ")
+	s = strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, s)
 	if r := []rune(s); len(r) > n {
 		return string(r[:n-1]) + "…"
 	}

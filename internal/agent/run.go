@@ -16,10 +16,9 @@ import (
 const system = `You are a coding agent working on a small JavaScript project. You can only see and change it through the tools. Read a file before you change it. When the job is done, answer with one short sentence and no tool call.`
 
 const (
-	maxTurns  = 12
-	replyTk   = 8 << 10  // one reply, thinking included
-	maxTk     = 24 << 10 // all replies in a run
-	DefTime   = 5 * time.Minute
+	maxTurns  = 20
+	maxTk     = 32 << 10         // all replies in a run, thinking included
+	DefTime   = 15 * time.Minute // 32k tokens at 36 tok/s
 	DefCtx    = 32 << 10
 	DefRuns   = 3
 	promptGap = 6 << 10 // room a task needs on top of its prompt
@@ -63,7 +62,7 @@ type Run struct {
 	Touched bool // the project isn't as it was
 	OutTk   int
 	Time    time.Duration
-	Msgs    []chat.Msg `json:"-"`
+	Msgs    []chat.Msg `json:",omitempty"` // only with -keep
 
 	looked bool // read a file or ran the tests
 }
@@ -105,11 +104,11 @@ func (m Model) Try(ctx context.Context, t Task, seed int) (Run, error) {
 			r.End = Turns
 			break
 		}
-		most := min(replyTk, maxTk-r.OutTk)
+		most := maxTk - r.OutTk
 		if m.Ctx > 0 {
 			// vLLM refuses a request whose limit doesn't fit, and Ollama
 			// drops the start of the conversation to make room
-			left := m.Ctx - used
+			left := m.Ctx - used - 512 // the estimates below can fall short
 			for _, x := range r.Msgs[sent:] {
 				left -= len(x.Content)/3 + 8
 			}
@@ -174,9 +173,11 @@ func (m Model) Try(ctx context.Context, t Task, seed int) (Run, error) {
 	if err != nil {
 		return r, err
 	}
-	// saying "all good" to everything doesn't finish the task whose code
-	// is already right
-	r.Pass = res.Pass && (r.looked || !t.right)
+	r.Pass = res.Pass
+	if t.right {
+		// the code passes untouched, so here the model has to look and then say so
+		r.Pass = res.Pass && r.looked && r.End == Done
+	}
 	r.Touched = !maps.Equal(sp.files, t.Files)
 	r.Time = time.Since(start)
 	return r, nil

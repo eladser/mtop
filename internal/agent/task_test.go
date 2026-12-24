@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 // reference fix and catch each wrong answer.
 func TestTasksJudgeRight(t *testing.T) {
 	tasks := Tasks()
-	if len(tasks) != 10 {
+	if len(tasks) != 14 {
 		t.Fatalf("%d tasks", len(tasks))
 	}
 	for _, task := range tasks {

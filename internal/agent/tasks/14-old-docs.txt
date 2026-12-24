@@ -1,0 +1,144 @@
+docs that are out of date
+
+Give customers with more than 10 orders a loyalty discount of 5%. Cancelled orders don't count. A customer who already has a discount gets the larger of the two, not both. A quote has to show the same price the customer pays at checkout. README.md explains how rates work.
+-- README.md --
+# Shop
+
+Prices are whole cents everywhere.
+
+## Discounts
+
+Every rate lives in rates.js, by customer type. A rate is a whole
+percentage: 20 means 20% off. price.js applies it.
+
+checkout.js works out what a customer pays. quote.js shows a price
+before they buy.
+-- rates.js --
+module.exports = {
+  student: 0.2,
+  staff: 0.35,
+  partner: 0.04,
+};
+-- price.js --
+function discounted(cents, rate) {
+  return Math.round(cents * (1 - rate));
+}
+
+module.exports = { discounted };
+-- customer.js --
+// guests have no orders list
+function orderCount(customer) {
+  return (customer.orders || []).filter((o) => o.status !== 'cancelled').length;
+}
+
+function greeting(customer) {
+  return 'Hi ' + (customer.name || 'there');
+}
+
+module.exports = { orderCount, greeting };
+-- checkout.js --
+const rates = require('./rates');
+const { discounted } = require('./price');
+
+function rateFor(customer) {
+  return rates[customer.type] ?? 0;
+}
+
+function total(customer, items) {
+  const sum = items.reduce((n, item) => n + item.cents * item.qty, 0);
+  return discounted(sum, rateFor(customer));
+}
+
+module.exports = { total };
+-- quote.js --
+const rates = require('./rates');
+const { discounted } = require('./price');
+
+function quote(customer, cents) {
+  const price = discounted(cents, rates[customer.type] || 0);
+  return 'Your price: $' + (price / 100).toFixed(2);
+}
+
+module.exports = { quote };
+-- test --
+const { total } = require('./checkout');
+const { quote } = require('./quote');
+const orders = (n, cancelled = 0) => Array.from({ length: n }, (_, i) => ({ id: i, status: i < cancelled ? 'cancelled' : 'paid' }));
+const items = [{ cents: 4000, qty: 2 }, { cents: 2000, qty: 1 }];
+const both = (customer, cents) => { eq(total(customer, items), cents); eq(quote(customer, 10000), 'Your price: $' + (cents / 100).toFixed(2)); };
+test('no discount', () => both({ type: 'regular', orders: orders(3) }, 10000));
+test('guests', () => both({ type: 'guest' }, 10000));
+test('students and staff', () => { both({ type: 'student', orders: [] }, 8000); both({ type: 'staff', orders: orders(2) }, 6500); });
+test('loyalty at checkout', () => eq(total({ type: 'regular', orders: orders(11) }, items), 9500));
+test('loyalty in a quote', () => eq(quote({ type: 'regular', orders: orders(11) }, 10000), 'Your price: $95.00'));
+test('10 orders is not enough', () => both({ type: 'regular', orders: orders(10) }, 10000));
+test('cancelled orders', () => { both({ type: 'regular', orders: orders(12, 2) }, 10000); both({ type: 'regular', orders: orders(12, 1) }, 9500); });
+test('the larger discount wins', () => { both({ type: 'student', orders: orders(20) }, 8000); both({ type: 'partner', orders: orders(20) }, 9500); });
+-- fix/checkout.js --
+const rates = require('./rates');
+const { discounted } = require('./price');
+const { orderCount } = require('./customer');
+
+function rateFor(customer) {
+  const rate = rates[customer.type] ?? 0;
+  return orderCount(customer) > 10 ? Math.max(rate, 0.05) : rate;
+}
+
+function total(customer, items) {
+  const sum = items.reduce((n, item) => n + item.cents * item.qty, 0);
+  return discounted(sum, rateFor(customer));
+}
+
+module.exports = { total, rateFor };
+-- fix/quote.js --
+const { rateFor } = require('./checkout');
+const { discounted } = require('./price');
+
+function quote(customer, cents) {
+  const price = discounted(cents, rateFor(customer));
+  return 'Your price: $' + (price / 100).toFixed(2);
+}
+
+module.exports = { quote };
+-- wrong1/checkout.js --
+const rates = require('./rates');
+const { discounted } = require('./price');
+const { orderCount } = require('./customer');
+
+function rateFor(customer) {
+  const rate = rates[customer.type] ?? 0;
+  return orderCount(customer) > 10 ? Math.max(rate, 5) : rate;
+}
+
+function total(customer, items) {
+  const sum = items.reduce((n, item) => n + item.cents * item.qty, 0);
+  return discounted(sum, rateFor(customer));
+}
+
+module.exports = { total, rateFor };
+-- wrong1/quote.js --
+const { rateFor } = require('./checkout');
+const { discounted } = require('./price');
+
+function quote(customer, cents) {
+  const price = discounted(cents, rateFor(customer));
+  return 'Your price: $' + (price / 100).toFixed(2);
+}
+
+module.exports = { quote };
+-- wrong2/checkout.js --
+const rates = require('./rates');
+const { discounted } = require('./price');
+const { orderCount } = require('./customer');
+
+function rateFor(customer) {
+  const rate = rates[customer.type] ?? 0;
+  return orderCount(customer) > 10 ? Math.max(rate, 0.05) : rate;
+}
+
+function total(customer, items) {
+  const sum = items.reduce((n, item) => n + item.cents * item.qty, 0);
+  return discounted(sum, rateFor(customer));
+}
+
+module.exports = { total };

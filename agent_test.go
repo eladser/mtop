@@ -4,15 +4,28 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eladser/mtop/internal/agent"
+	"github.com/eladser/mtop/internal/agent/js"
 	"github.com/eladser/mtop/internal/chat"
 	"github.com/eladser/mtop/internal/gpu"
 )
+
+// The sandbox starts this binary again, which has to act like mtop then.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == js.Arg {
+		main()
+		return
+	}
+	os.Exit(m.Run())
+}
 
 func TestPickTasks(t *testing.T) {
 	all := agent.Tasks()
@@ -29,10 +42,10 @@ func TestPickTasks(t *testing.T) {
 			t.Errorf("%q: %q, %v", in, got, err)
 		}
 	}
-	if ts, err := pickTasks(all, ""); err != nil || len(ts) != 10 {
+	if ts, err := pickTasks(all, ""); err != nil || len(ts) != 14 {
 		t.Errorf("%d tasks, %v", len(ts), err)
 	}
-	for _, in := range []string{"11", "1,", "0"} {
+	for _, in := range []string{"15", "1,", "0"} {
 		if _, err := pickTasks(all, in); err == nil {
 			t.Errorf("%q: no error", in)
 		}
@@ -78,6 +91,48 @@ func TestFindServer(t *testing.T) {
 	}
 	if got, _ := findServer("x", "", llama+"/v1"); got.base != llama+"/v1" || got.ollama {
 		t.Errorf("explicit: %+v", got)
+	}
+}
+
+// Only a model that wasn't loaded before gets unloaded after, and when
+// mtop can't tell, it stays.
+func TestUnloadsItsOwn(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		was, broken bool
+		want        int
+	}{
+		{"m", false, false, 1},
+		{"m", true, false, 0},
+		{"library/M:latest", true, false, 0},
+		{"m", true, true, 0},
+	} {
+		loaded, unloads := c.was, 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/chat":
+				loaded = true
+				fmt.Fprintln(w, `{"message":{"role":"assistant","content":"hi"},"done":true}`)
+			case "/api/generate":
+				unloads++
+			case "/api/ps":
+				if c.broken {
+					w.WriteHeader(500)
+					return
+				}
+				if loaded {
+					fmt.Fprint(w, `{"models":[{"name":"m:latest","context_length":8192}]}`)
+					return
+				}
+				fmt.Fprint(w, `{"models":[]}`)
+			}
+		}))
+		no := func() ([]gpu.Stats, error) { return nil, nil }
+		_, err := testModel(context.Background(), io.Discard, server{"ollama", srv.URL, true}, c.name, agent.Tasks()[:1], 1, 1, 8192, time.Minute, no)
+		srv.Close()
+		if err != nil || unloads != c.want {
+			t.Errorf("%+v: %d unloads, %v", c, unloads, err)
+		}
 	}
 }
 
