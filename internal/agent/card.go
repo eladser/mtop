@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -14,15 +15,20 @@ import (
 // Card is everything one model did.
 type Card struct {
 	Version int // of the task set
+	Time    time.Time
 	Model   string
 	Server  string
-	Quant   string `json:",omitempty"`
-	GPU     string `json:",omitempty"` // empty when the server is another machine
-	CPU     int    `json:",omitempty"` // percent of the model that isn't on the GPU
-	VRAM    int64  `json:",omitempty"` // bytes the model takes
-	Ctx     int    `json:",omitempty"` // 0 when the server doesn't say
-	DefCtx  int    `json:",omitempty"` // what the server loads without being asked
-	Each    int    // runs per task
+	Quant   string        `json:",omitempty"`
+	Digest  string        `json:",omitempty"` // of the model, ollama only
+	Driver  string        `json:",omitempty"` // of the GPU, nvidia only
+	GPU     string        `json:",omitempty"` // empty when the server is another machine
+	CPU     int           `json:",omitempty"` // percent of the model that isn't on the GPU
+	VRAM    int64         `json:",omitempty"` // bytes the model takes
+	Ctx     int           `json:",omitempty"` // 0 when the server doesn't say
+	DefCtx  int           `json:",omitempty"` // what the server loads without being asked
+	Each    int           // runs per task
+	Timeout time.Duration // per run
+	Stopped bool          `json:",omitempty"` // before every run was done
 	Runs    []Run
 	Speeds  []Speed `json:",omitempty"`
 	Usage   Usage
@@ -65,6 +71,24 @@ func (c Card) of(id string) (rs []Run) {
 		}
 	}
 	return rs
+}
+
+// Complete is false when the test stopped before the end.
+func (c Card) Complete(tasks []Task) bool {
+	return !slices.ContainsFunc(tasks, func(t Task) bool {
+		return len(c.of(t.ID)) < max(c.Each, 1) && !slices.Contains(c.Skipped, t.ID)
+	})
+}
+
+// Text is the whole scorecard.
+func (c Card) Text(tasks []Task) string {
+	var b strings.Builder
+	b.WriteString(c.Head())
+	for _, t := range tasks {
+		b.WriteString(c.Row(t))
+	}
+	b.WriteString(c.Foot() + c.SpeedTable())
+	return b.String()
 }
 
 func (c Card) Head() string {
@@ -292,15 +316,19 @@ func count(n int, w string) string {
 	return fmt.Sprintf("%d %s", n, w)
 }
 
-// short also drops escape codes, since s can be whatever a model made up.
-func short(s string, n int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	s = strings.Map(func(r rune) rune {
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
 		if !unicode.IsPrint(r) {
 			return -1
 		}
 		return r
 	}, s)
+}
+
+// short also drops escape codes, since s can be whatever a model made up.
+func short(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	s = printable(s)
 	if r := []rune(s); len(r) > n {
 		return string(r[:n-1]) + "…"
 	}
