@@ -19,25 +19,13 @@ const (
 // Verdict says in words what the counts mean, by fixed rules. It's empty
 // unless every task that fits the context ran in full.
 func (c Card) Verdict() (verdict, why string) {
-	for _, t := range Tasks() {
-		if len(c.of(t.ID)) < max(c.Each, 1) && !slices.Contains(c.Skipped, t.ID) {
-			return "", ""
-		}
+	if !c.Complete(Tasks()) {
+		return "", ""
 	}
 	if c.Each < DefRuns {
 		return fmt.Sprintf("needs %d runs a task", DefRuns), ""
 	}
-	var pass, runs [2]int
-	for _, r := range c.Runs {
-		i := 0
-		if slices.Contains(bigger, r.Task) {
-			i = 1
-		}
-		runs[i]++
-		if r.Pass {
-			pass[i]++
-		}
-	}
+	pass, runs := c.split()
 	if runs[0] == 0 || runs[1] == 0 {
 		return "", ""
 	}
@@ -62,6 +50,21 @@ func (c Card) Verdict() (verdict, why string) {
 		verdict += fmt.Sprintf(" (%s didn't fit the context)", count(n, "task"))
 	}
 	return verdict, c.cause()
+}
+
+// split counts small fixes and bigger jobs apart, in that order.
+func (c Card) split() (pass, runs [2]int) {
+	for _, r := range c.Runs {
+		i := 0
+		if slices.Contains(bigger, r.Task) {
+			i = 1
+		}
+		runs[i]++
+		if r.Pass {
+			pass[i]++
+		}
+	}
+	return pass, runs
 }
 
 // cause is what most of the failed runs have in common, if anything.

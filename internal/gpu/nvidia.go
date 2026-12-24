@@ -68,6 +68,19 @@ func readNvidia(l *smiLadder, path string) ([]Stats, error) {
 	return nil, err
 }
 
+// Driver is the NVIDIA driver version, empty on other cards.
+func (r *Reader) Driver() string {
+	if r.nvidia == "" {
+		return ""
+	}
+	out, err := runSMI(r.nvidia, "--query-gpu=driver_version", "--format=csv,noheader")
+	if err != nil {
+		return ""
+	}
+	v, _, _ := strings.Cut(string(out), "\n") // the same line for every card
+	return strings.TrimSpace(v)
+}
+
 // parseReason reads one clocks_event_reasons field: "Active" is set,
 // "Not Active", "[N/A]" and "[Not Supported]" are clear.
 func parseReason(s string) bool {

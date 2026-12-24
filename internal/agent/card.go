@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -14,9 +15,12 @@ import (
 // Card is everything one model did.
 type Card struct {
 	Version int // of the task set
+	Time    time.Time
 	Model   string
 	Server  string
 	Quant   string `json:",omitempty"`
+	Digest  string `json:",omitempty"` // of the model, ollama only
+	Driver  string `json:",omitempty"` // of the GPU, nvidia only
 	GPU     string `json:",omitempty"` // empty when the server is another machine
 	CPU     int    `json:",omitempty"` // percent of the model that isn't on the GPU
 	VRAM    int64  `json:",omitempty"` // bytes the model takes
@@ -65,6 +69,24 @@ func (c Card) of(id string) (rs []Run) {
 		}
 	}
 	return rs
+}
+
+// Complete is false when the test stopped before the end.
+func (c Card) Complete(tasks []Task) bool {
+	return !slices.ContainsFunc(tasks, func(t Task) bool {
+		return len(c.of(t.ID)) < max(c.Each, 1) && !slices.Contains(c.Skipped, t.ID)
+	})
+}
+
+// Text is the whole scorecard.
+func (c Card) Text(tasks []Task) string {
+	var b strings.Builder
+	b.WriteString(c.Head())
+	for _, t := range tasks {
+		b.WriteString(c.Row(t))
+	}
+	b.WriteString(c.Foot() + c.SpeedTable())
+	return b.String()
 }
 
 func (c Card) Head() string {

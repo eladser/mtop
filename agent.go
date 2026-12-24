@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -31,8 +32,11 @@ func runAgent(args []string) {
 	pick := fs.String("tasks", "", "only these tasks, by number or name, e.g. 1,3,escaping")
 	ctxLen := fs.Int("ctx", 0, "context to load the model with, ollama only (default 32k, or what fits on the GPU)")
 	limit := fs.Duration("timeout", agent.DefTime, "time limit for one run")
-	keep := fs.Bool("keep", false, "with -json, include every message of every run")
+	keep := fs.Bool("keep", false, "keep every message of every run, in the saved file and in -json")
 	asJSON := fs.Bool("json", false, "print the results as JSON")
+	md := fs.Bool("md", false, "print a Markdown table")
+	svg := fs.String("card", "", "also draw the results as an image, e.g. out.svg")
+	last := fs.Bool("last", false, "test nothing, show the saved results and what changed since the run before")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: mtop agent [flags] model [model ...]\n\nGives a model small coding tasks with tools and checks its work by running the code.")
 		fs.PrintDefaults()
@@ -47,12 +51,33 @@ func runAgent(args []string) {
 		fmt.Fprintln(os.Stderr, a...)
 		os.Exit(code)
 	}
-	if *keep && !*asJSON {
-		fail(2, "-keep needs -json")
-	}
 	if len(models) == 0 || *runs < 1 || *ctxLen < 0 || *limit <= 0 {
 		fs.Usage()
 		os.Exit(2)
+	}
+	if *asJSON && *md {
+		fail(2, "-json and -md both print to stdout, pick one")
+	}
+	// better now than after an hour of testing
+	if *svg != "" {
+		if !strings.EqualFold(filepath.Ext(*svg), ".svg") {
+			fail(2, "-card draws an SVG, so the file has to end in .svg")
+		}
+		if fi, err := os.Stat(filepath.Dir(*svg)); err != nil || !fi.IsDir() {
+			fail(2, "no such folder: "+filepath.Dir(*svg))
+		}
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fail(1, "nowhere to save results:", err)
+	}
+	dir := filepath.Join(home, ".mtop", "agent")
+	out := output{json: *asJSON, md: *md, svg: *svg, keep: *keep}
+	if *last {
+		if err := showLast(os.Stdout, dir, models, out); err != nil {
+			fail(1, err)
+		}
+		return
 	}
 	if *quick {
 		if *pick == "" {
@@ -68,7 +93,7 @@ func runAgent(args []string) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	live := io.Writer(os.Stdout)
-	if *asJSON {
+	if *asJSON || *md {
 		live = os.Stderr
 	}
 
@@ -76,16 +101,27 @@ func runAgent(args []string) {
 	if *quick {
 		samples = 1
 	}
-	gpus := gpu.New().Read
+	gpus := gpu.New()
 	var cards []agent.Card
 	bad := false
 	for _, name := range models {
 		srv, err := findServer(name, *base, *openai)
 		if err == nil {
 			var c agent.Card
-			c, err = testModel(ctx, live, srv, name, tasks, *runs, samples, *ctxLen, *limit, gpus)
+			c, err = testModel(ctx, live, srv, name, tasks, *runs, samples, *ctxLen, *limit, gpus.Read)
+			if c.GPU != "" {
+				c.Driver = gpus.Driver()
+			}
 			if len(c.Runs) > 0 {
 				cards = append(cards, c)
+			}
+			if len(c.Runs) > 0 && c.Complete(tasks) {
+				if err := out.trim(c).Save(dir); err != nil {
+					bad = true
+					fmt.Fprintln(os.Stderr, "not saved:", err)
+				} else {
+					fmt.Fprintf(live, "saved, mtop agent -last %s shows it again\n\n", name)
+				}
 			}
 		}
 		if ctx.Err() != nil {
@@ -99,18 +135,10 @@ func runAgent(args []string) {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
 		}
 	}
-	switch {
-	case *asJSON:
-		for _, c := range cards {
-			for i := range c.Runs {
-				if !*keep {
-					c.Runs[i].Msgs = nil
-				}
-			}
-		}
-		b, _ := json.MarshalIndent(cards, "", "  ")
-		fmt.Println(string(b))
-	case len(cards) > 1:
+	if err := out.write(os.Stdout, cards); err != nil {
+		fail(1, err)
+	}
+	if !*asJSON && !*md && len(cards) > 1 {
 		fmt.Print(agent.Compare(cards, tasks))
 	}
 	if bad {
@@ -118,20 +146,86 @@ func runAgent(args []string) {
 	}
 }
 
+type output struct {
+	json, md, keep bool
+	svg            string
+}
+
+// trim drops the messages unless they were asked for.
+func (o output) trim(c agent.Card) agent.Card {
+	if !o.keep {
+		c.Runs = slices.Clone(c.Runs)
+		for i := range c.Runs {
+			c.Runs[i].Msgs = nil
+		}
+	}
+	return c
+}
+
+func (o output) write(w io.Writer, cards []agent.Card) error {
+	if o.svg != "" && len(cards) > 0 {
+		if err := os.WriteFile(o.svg, []byte(agent.SVG(cards, agent.Tasks())), 0o644); err != nil {
+			return err
+		}
+	}
+	switch {
+	case o.json:
+		cs := []agent.Card{}
+		for _, c := range cards {
+			cs = append(cs, o.trim(c))
+		}
+		b, err := json.MarshalIndent(cs, "", "  ")
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(w, string(b))
+	case o.md && len(cards) > 0:
+		fmt.Fprint(w, agent.Markdown(cards))
+	}
+	return nil
+}
+
+// showLast works from the saved results alone.
+func showLast(w io.Writer, dir string, models []string, out output) error {
+	var cards []agent.Card
+	for _, name := range models {
+		saved, err := agent.Saved(dir, name)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "skipped:", err)
+		}
+		if len(saved) == 0 {
+			return fmt.Errorf("nothing saved for %s yet, test it with: mtop agent %s", name, name)
+		}
+		c := saved[len(saved)-1]
+		cards = append(cards, c)
+		if out.json || out.md {
+			continue
+		}
+		fmt.Fprintln(w, c.Time.Local().Format("2 Jan 2006 15:04"))
+		fmt.Fprint(w, c.Text(agent.Tasks()), "\n")
+		if old, ok := agent.Previous(saved); ok {
+			fmt.Fprint(w, agent.Change(old, c), "\n")
+		} else {
+			fmt.Fprint(w, "  no earlier run of the same tasks to compare with\n\n")
+		}
+	}
+	return out.write(w, cards)
+}
+
 // testModel prints as it goes, so there's something to read during a run
 // that takes minutes. On an error the card still holds what finished.
 func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []agent.Task, runs, samples, ctxLen int, limit time.Duration, gpus readGPU) (agent.Card, error) {
 	cl := &chat.Client{Base: s.base, Ollama: s.ollama}
 	m := agent.Model{Name: name, Chat: cl.Chat, Timeout: limit}
-	c := agent.Card{Version: agent.Version, Model: name, Server: s.name, Each: runs}
+	c := agent.Card{Version: agent.Version, Time: time.Now(), Model: name, Server: s.name, Each: runs}
 	if s.ollama {
 		// Ollama keeps it for minutes, in the way of the next model and in
 		// its memory figures. One that was already loaded is someone's.
 		oll := ollama.New(strings.TrimRight(s.base, "/"))
-		if there, err := isLoaded(oll, name); err == nil && !there {
+		if m, err := loaded(oll, name); err == nil && m == nil {
 			defer func() {
-				there, err := isLoaded(oll, name)
-				if there {
+				m, err := loaded(oll, name)
+				if m != nil {
 					err = oll.Unload(name)
 				}
 				if err != nil {
@@ -174,13 +268,15 @@ func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []
 	return c, err
 }
 
-// isLoaded goes by what Ollama takes as the same name.
-func isLoaded(c *ollama.Client, name string) (bool, error) {
+// loaded is the model in Ollama's memory, nil if it isn't there.
+func loaded(c *ollama.Client, name string) (*ollama.Model, error) {
 	ms, err := c.Loaded()
-	clean := func(s string) string {
-		return strings.TrimSuffix(strings.TrimPrefix(strings.ToLower(s), "library/"), ":latest")
+	for _, m := range ms {
+		if agent.SameModel(m.Name, name) {
+			return &m, nil
+		}
 	}
-	return slices.ContainsFunc(ms, func(m ollama.Model) bool { return clean(m.Name) == clean(name) }), err
+	return nil, err
 }
 
 type readGPU = func() ([]gpu.Stats, error)
@@ -225,6 +321,11 @@ func load(ctx context.Context, m *agent.Model, c *agent.Card, s server, want int
 	}
 	if row.Ctx > 0 {
 		m.Ctx = row.Ctx
+	}
+	if s.ollama {
+		if om, _ := loaded(ollama.New(strings.TrimRight(s.base, "/")), m.Name); om != nil {
+			c.Digest = om.Digest
+		}
 	}
 	c.Ctx, c.Quant, c.CPU, c.VRAM, c.GPU = m.Ctx, row.Quant, row.CPU, row.VRAM, gpuName(gs)
 	return nil
