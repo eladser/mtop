@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/url"
 	"slices"
@@ -176,18 +177,49 @@ func TestStops(t *testing.T) {
 		t.Errorf("slow: %s", r.End)
 	}
 
-	// a reply the server chokes on is the model's fault, a server that's
-	// gone isn't
+	// a reply the server chokes on is the model's fault, a server in
+	// trouble isn't
 	fails := func(err error) Model {
 		return Model{Timeout: time.Minute, Chat: func(context.Context, chat.Opts, []chat.Msg, []chat.Tool) (chat.Reply, error) {
 			return chat.Reply{}, err
 		}}
 	}
-	if r := try(fails(errors.New("error parsing tool call"))); r.End != Failed || reason(task, r) != "server: error parsing tool call" {
+	if r := try(fails(errors.New("error parsing tool call"))); r.End != Failed || reason(task, r) != "server couldn't read its reply: error parsing tool call" {
 		t.Errorf("choked: %+v", r)
 	}
-	if _, err := fails(&url.Error{Op: "Post", Err: errors.New("refused")}).Try(context.Background(), task, 1); err == nil {
-		t.Error("a dead server gave a score")
+	for _, e := range []error{
+		&url.Error{Op: "Post", Err: errors.New("refused")}, io.ErrUnexpectedEOF,
+		errors.New("model runner has unexpectedly stopped"), errors.New("server busy, please try again"),
+		errors.New("the request exceeds the available context size"),
+	} {
+		if _, err := fails(e).Try(context.Background(), task, 1); err == nil {
+			t.Errorf("%v gave a score", e)
+		}
+	}
+
+	// the reply limit shrinks with the room left, then the run ends
+	var limits []int
+	small := busy
+	small.Ctx = 8 << 10
+	small.Chat = func(ctx context.Context, o chat.Opts, ms []chat.Msg, ts []chat.Tool) (chat.Reply, error) {
+		limits = append(limits, o.MaxTok)
+		rep, err := inner(ctx, o, ms, ts)
+		rep.PromptTk = 2000 * len(limits)
+		return rep, err
+	}
+	if r := try(small); r.End != Full || len(limits) != 4 || !slices.IsSortedFunc(limits, func(a, b int) int { return b - a }) || limits[3] > 2200 {
+		t.Errorf("small: %s, limits %v", r.End, limits)
+	}
+
+	// knowing the answer without reading first is fine
+	quick := fake(func(t Task, turn int, _ string) chat.Msg {
+		if turn > 0 {
+			return says("Done.")
+		}
+		return does(call("write_file", "path", "cart.js", "content", t.answers["fix"]["cart.js"]))
+	})
+	if r := try(quick); !r.Pass {
+		t.Errorf("quick: %+v", r)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

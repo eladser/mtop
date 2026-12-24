@@ -104,7 +104,7 @@ func (c *Client) Chat(ctx context.Context, o Opts, msgs []Msg, tools []Tool) (Re
 	// a write_file call arrives from Ollama as one line, whole file included
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
-	for sc.Scan() && !p.done {
+	for !p.done && sc.Scan() {
 		if err := line(bytes.TrimSpace(sc.Bytes())); err != nil {
 			return Reply{}, err
 		}
@@ -249,6 +249,7 @@ type parser struct {
 	text, think  strings.Builder
 	calls        []Call
 	args         []*strings.Builder // OpenAI-style: arguments come in pieces, by index
+	slot         map[int]int        // the server's index to ours
 	r            Reply
 	done         bool
 }
@@ -319,7 +320,8 @@ func rate(n int, ns int64) float64 {
 func (p *parser) oai(line []byte) error {
 	data, ok := bytes.CutPrefix(line, []byte("data:"))
 	if !ok {
-		// some servers put a mid-stream error on a bare line
+		// some servers put a mid-stream error on a bare line, or after "error:"
+		line = bytes.TrimSpace(bytes.TrimPrefix(line, []byte("error:")))
 		if bytes.HasPrefix(line, []byte("{")) {
 			if s := errText(line); s != "" {
 				return errors.New(s)
@@ -382,9 +384,13 @@ func (p *parser) oai(line []byte) error {
 		for _, t := range d.Calls {
 			// a new id is a new call, for servers that number every
 			// parallel call 0
-			i := t.Index
-			if i < 0 || i >= len(p.calls) || (t.ID != "" && p.calls[i].ID != "" && t.ID != p.calls[i].ID) {
+			i, ok := p.slot[t.Index]
+			if !ok || (t.ID != "" && p.calls[i].ID != "" && t.ID != p.calls[i].ID) {
+				if p.slot == nil {
+					p.slot = map[int]int{}
+				}
 				i = len(p.calls)
+				p.slot[t.Index] = i
 				p.calls = append(p.calls, Call{})
 				p.args = append(p.args, &strings.Builder{})
 			}
