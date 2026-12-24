@@ -49,12 +49,12 @@ func TestTasksJudgeRight(t *testing.T) {
 			if r := run(nil); r.Pass != keep {
 				t.Errorf("untouched: pass = %v\n%s", r.Pass, r.Out)
 			}
-			if r := run(task.answers["fix"]); !r.Pass {
-				t.Errorf("fix refused:\n%s", r.Out)
-			}
 			wrong := 0
 			for name, files := range task.answers {
-				if name == "fix" {
+				if strings.HasPrefix(name, "fix") {
+					if r := run(files); !r.Pass {
+						t.Errorf("%s refused:\n%s", name, r.Out)
+					}
 					continue
 				}
 				wrong++

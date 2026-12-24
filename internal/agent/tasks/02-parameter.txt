@@ -58,6 +58,30 @@ function receipt(order) {
 }
 
 module.exports = { receipt };
+-- fix2/money.js --
+function format(amount, symbol) {
+  return (symbol ?? '$') + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+module.exports = { format };
+-- fix2/invoice.js --
+const { format } = require('./money');
+
+function invoice(order) {
+  const lines = order.items.map((i) => i.name + ': ' + format(i.price, order.symbol));
+  lines.push('Total: ' + format(order.items.reduce((n, i) => n + i.price, 0), order.symbol));
+  return lines.join('\n');
+}
+
+module.exports = { invoice };
+-- fix2/receipt.js --
+const { format } = require('./money');
+
+function receipt(order) {
+  return 'Paid ' + format(order.paid, order.symbol) + ' on ' + order.date;
+}
+
+module.exports = { receipt };
 -- wrong1/money.js --
 function format(amount, symbol = '$') {
   return symbol + amount.toFixed(2);

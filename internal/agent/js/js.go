@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -99,19 +100,46 @@ func Child(r io.Reader, w io.Writer) error {
 }
 
 // console.log goes nowhere: a model's debug print isn't test output.
+// goja has no Intl, and formatting money with it is a fair answer, so there's
+// enough of it here for numbers in en-US.
 const prelude = `
 const console = { log() {}, error() {}, warn() {}, info() {}, debug() {} };
 const structuredClone = v => v === undefined ? v : JSON.parse(JSON.stringify(v));
+(() => {
+	const signs = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', ILS: '₪', INR: '₹' };
+	const format = (n, o = {}) => {
+		n = Number(n);
+		if (!Number.isFinite(n)) return Number.isNaN(n) ? 'NaN' : n < 0 ? '-∞' : '∞';
+		const money = o.style === 'currency', pct = o.style === 'percent';
+		let min = o.minimumFractionDigits ?? (money ? (o.currency === 'JPY' ? 0 : 2) : 0);
+		const max = o.maximumFractionDigits ?? Math.max(min, money || pct ? 0 : 3);
+		min = Math.min(min, max);
+		let [int, frac = ''] = Math.abs(pct ? n * 100 : n).toFixed(max).split('.');
+		while (frac.length > min && frac.endsWith('0')) frac = frac.slice(0, -1);
+		if (o.useGrouping !== false) int = int.replace(/\B(?=(\d{3})+$)/g, ',');
+		const sign = money ? signs[o.currency] ?? o.currency + '\u00a0' : '';
+		return (n < 0 || Object.is(n, -0) ? '-' : '') + sign + int + (frac && '.' + frac) + (pct ? '%' : '');
+	};
+	Number.prototype.toLocaleString = function (_, o) { return format(this, o); };
+	globalThis.Intl = { NumberFormat: function (_, o) { return { format: n => format(n, o) }; } };
+})();
 `
 
+// The harness runs before any project code and keeps its own copies of the
+// builtins it compares with, so a project that replaces them fools nobody.
 const harness = `
-const __show = v => typeof v === 'string' ? JSON.stringify(v)
+const { is: __is, keys: __keys, hasOwn: __has } = Object, __arr = Array.isArray, __json = JSON.stringify;
+const __show = v => typeof v === 'string' ? __json(v)
 	: v instanceof Error ? String(v)
-	: v && typeof v === 'object' ? JSON.stringify(v) : String(v);
-const __same = (a, b) => Object.is(a, b) || (a && b && typeof a === 'object' && typeof b === 'object'
-	&& Array.isArray(a) === Array.isArray(b)
-	&& Object.keys(a).length === Object.keys(b).length
-	&& Object.keys(a).every(k => Object.hasOwn(b, k) && __same(a[k], b[k])));
+	: v && typeof v === 'object' ? __json(v) : String(v);
+const __same = (a, b) => {
+	if (__is(a, b)) return true;
+	if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || __arr(a) !== __arr(b)) return false;
+	const ks = __keys(a);
+	if (ks.length !== __keys(b).length) return false;
+	for (let i = 0; i < ks.length; i++) if (!__has(b, ks[i]) || !__same(a[ks[i]], b[ks[i]])) return false;
+	return true;
+};
 const eq = (got, want) => { if (!__same(got, want)) throw new Error('expected ' + __show(want) + ', got ' + __show(got)); };
 const ok = (v, msg) => { if (!v) throw new Error(msg || 'expected something true, got ' + __show(v)); };
 const throws = f => { try { f(); } catch { return; } throw new Error('expected it to throw'); };
@@ -126,21 +154,31 @@ func run(j job) Result {
 	mods := map[string]*goja.Object{}
 
 	var load func(from, name string) goja.Value
-	exec := func(file, src, extra string) *goja.Object {
+	var test func(name string, f goja.Callable)
+	exec := func(file, src string, isTest bool) *goja.Object {
+		params, extra := "module, exports, require", ""
+		if isTest {
+			params += ", test, files, orig"
+			extra = strings.ReplaceAll(harness, "\n", " ")
+		}
 		// the wrapper opens on line 1 so line numbers in errors match the file
-		f, err := vm.RunScript(file, "(function (module, exports, require, __test) {"+extra+src+"\n})")
+		f, err := vm.RunScript(file, "(function ("+params+") {"+extra+src+"\n})")
 		if err != nil {
 			panic(vm.NewGoError(err))
 		}
 		mod := vm.NewObject()
 		exp := vm.NewObject()
 		mod.Set("exports", exp)
-		if extra == "" {
+		if !isTest {
 			mods[file] = mod
 		}
 		req := func(c goja.FunctionCall) goja.Value { return load(file, c.Argument(0).String()) }
 		call, _ := goja.AssertFunction(f)
-		if _, err := call(exp, mod, exp, vm.ToValue(req), vm.Get("__test")); err != nil {
+		args := []goja.Value{mod, exp, vm.ToValue(req)}
+		if isTest {
+			args = append(args, vm.ToValue(test), vm.ToValue(maps.Clone(j.Files)), vm.ToValue(j.Orig))
+		}
+		if _, err := call(exp, args...); err != nil {
 			delete(mods, file)
 			panic(err)
 		}
@@ -162,14 +200,14 @@ func run(j job) Result {
 			if strings.HasSuffix(f, ".json") {
 				src = "module.exports = " + src
 			}
-			return exec(f, src, "").Get("exports")
+			return exec(f, src, false).Get("exports")
 		}
 		panic(vm.NewTypeError("Cannot find module '%s'", name))
 	}
 
 	var out strings.Builder
 	pass, fail := 0, 0
-	vm.Set("test", func(name string, f goja.Callable) {
+	test = func(name string, f goja.Callable) {
 		if _, err := f(nil); err != nil {
 			fail++
 			fmt.Fprintf(&out, "FAIL %s\n     %s\n", name, reason(err))
@@ -177,9 +215,7 @@ func run(j job) Result {
 		}
 		pass++
 		fmt.Fprintf(&out, "ok   %s\n", name)
-	})
-	vm.Set("files", j.Files)
-	vm.Set("orig", j.Orig)
+	}
 
 	err := func() (err error) {
 		defer func() {
@@ -190,7 +226,7 @@ func run(j job) Result {
 				}
 			}
 		}()
-		exec("test.js", j.Test, strings.ReplaceAll(harness, "\n", " "))
+		exec("test.js", j.Test, true)
 		return nil
 	}()
 	if err != nil {

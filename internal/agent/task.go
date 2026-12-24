@@ -20,8 +20,8 @@ var taskFS embed.FS
 
 // Task is one job. In its file, the first line is the title, then comes
 // the prompt, then the project's files, each under a "-- name --" line.
-// "test" is the hidden test. "fix/..." and "wrongN/..." are answers the
-// test has to accept and refuse; only our own tests look at those.
+// "test" is the hidden test. "fix/...", "fix2/..." and "wrongN/..." are
+// answers the test has to accept and refuse; only our own tests look at those.
 type Task struct {
 	ID      string
 	Title   string
@@ -55,7 +55,7 @@ func parseTask(id, s string) Task {
 			t.Title, t.Prompt = title, strings.TrimSpace(prompt)
 		case name == "test":
 			t.Test = body
-		case dir == "fix" || strings.HasPrefix(dir, "wrong"):
+		case strings.HasPrefix(dir, "fix") || strings.HasPrefix(dir, "wrong"):
 			if t.answers[dir] == nil {
 				t.answers[dir] = map[string]string{}
 			}
