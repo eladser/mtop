@@ -29,6 +29,7 @@ type Task struct {
 	Files   map[string]string
 	Test    string
 	answers map[string]map[string]string
+	right   bool // nothing to fix, the job is to notice
 }
 
 func Tasks() []Task {
@@ -73,6 +74,7 @@ func parseTask(id, s string) Task {
 		cur.WriteString(line)
 	}
 	flush()
+	t.right = t.answers["fix"] == nil
 	if rest, ok := strings.CutPrefix(t.Prompt, "pad: "); ok {
 		n, prompt, _ := strings.Cut(rest, "\n")
 		size, _ := strconv.Atoi(n)

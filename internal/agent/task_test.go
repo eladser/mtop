@@ -44,9 +44,10 @@ func TestTasksJudgeRight(t *testing.T) {
 			if task.Title == "" || task.Prompt == "" || len(task.Files) == 0 {
 				t.Fatal("incomplete task")
 			}
-			// 09 starts out right, that's its point
-			keep := task.ID == "09-leave-it"
-			if r := run(nil); r.Pass != keep {
+			if task.right != (task.ID == "09-leave-it") {
+				t.Fatal("no reference fix")
+			}
+			if r := run(nil); r.Pass != task.right {
 				t.Errorf("untouched: pass = %v\n%s", r.Pass, r.Out)
 			}
 			if r := run(task.answers["fix"]); !r.Pass {
