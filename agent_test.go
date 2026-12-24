@@ -81,6 +81,27 @@ func TestFindServer(t *testing.T) {
 	}
 }
 
+func TestLoadVllm(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/chat/completions":
+			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n")
+		case "/v1/models":
+			fmt.Fprint(w, `{"data":[{"id":"other","max_model_len":1},{"id":"m","max_model_len":16384}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	s := server{"vllm", srv.URL + "/v1", false}
+	cl := &chat.Client{Base: s.base}
+	m, card := agent.Model{Name: "m", Chat: cl.Chat}, agent.Card{}
+	err := load(context.Background(), &m, &card, s, 0, func() ([]gpu.Stats, error) { return nil, nil })
+	if err != nil || m.Ctx != 16384 || card.GPU != "" {
+		t.Errorf("%v, ctx %d, %+v", err, m.Ctx, card)
+	}
+}
+
 // This Ollama loads with 4k unless told otherwise.
 func TestLoadPicksContext(t *testing.T) {
 	for _, c := range []struct {

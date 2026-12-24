@@ -184,6 +184,9 @@ func load(ctx context.Context, m *agent.Model, c *agent.Card, s server, want int
 			row = s.row(m.Name)
 		}
 	}
+	if row.Ctx == 0 && !s.ollama {
+		row.Ctx = s.maxLen(m.Name)
+	}
 	if row.Ctx > 0 {
 		m.Ctx = row.Ctx
 	}
@@ -233,6 +236,23 @@ func (s server) row(model string) sources.Row {
 		}
 	}
 	return sources.Row{}
+}
+
+// maxLen is the context vLLM and SGLang put in their model list.
+func (s server) maxLen(model string) int {
+	var r struct {
+		Data []struct {
+			ID  string
+			Max int `json:"max_model_len"`
+		}
+	}
+	getJSON(&http.Client{Timeout: 2 * time.Second}, strings.TrimRight(s.base, "/")+"/models", &r)
+	for _, m := range r.Data {
+		if m.ID == model {
+			return m.Max
+		}
+	}
+	return 0
 }
 
 // unknown is what -openai points at: whoever answers there will do.
