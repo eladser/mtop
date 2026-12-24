@@ -1,0 +1,8 @@
+{"model":"qwen3:0.6b","created_at":"2026-12-23T23:51:16.201001Z","message":{"role":"assistant","content":"","thinking":"Okay"},"done":false}
+{"model":"qwen3:0.6b","created_at":"2026-12-23T23:51:16.2039071Z","message":{"role":"assistant","content":"","thinking":","},"done":false}
+{"model":"qwen3:0.6b","created_at":"2026-12-23T23:51:16.2049196Z","message":{"role":"assistant","content":"","thinking":" the"},"done":false}
+{"model":"qwen3:0.6b","created_at":"2026-12-23T23:51:16.2112468Z","message":{"role":"assistant","content":"","thinking":" user"},"done":false}
+{"model":"qwen3:0.6b","created_at":"2026-12-23T23:51:16.2112468Z","message":{"role":"assistant","content":"","thinking":" wants"},"done":false}
+{"model":"qwen3:0.6b","created_at":"2026-12-23T23:51:16.2164833Z","message":{"role":"assistant","content":"","thinking":" me"},"done":false}
+{"model":"qwen3:0.6b","created_at":"2026-12-23T23:51:16.6224069Z","message":{"role":"assistant","content":"","tool_calls":[{"id":"call_nb53ggz9","function":{"index":0,"name":"read_file","arguments":{"path":"cart.js"}}}]},"done":false}
+{"model":"qwen3:0.6b","created_at":"2026-12-23T23:51:16.6290035Z","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","total_duration":3074073900,"load_duration":2364384300,"prompt_eval_count":134,"prompt_eval_duration":207828000,"eval_count":143,"eval_duration":498169000}
