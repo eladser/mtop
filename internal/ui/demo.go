@@ -5,8 +5,8 @@ import "charm.land/lipgloss/v2"
 var demoSt = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFB454"))
 
 const (
-	demoTag   = "  DEMO"
-	demoHelp  = "DEMO: simulated data, no server or GPU needed · q quit"
+	demoTag  = "  DEMO"
+	demoHelp = "DEMO: simulated data, no server or GPU needed · q quit"
 	demoShort = "DEMO: simulated data · q quit"
 )
 

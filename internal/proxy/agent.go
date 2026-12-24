@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"hash/maphash"
+	"math"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,12 +36,17 @@ type Agent struct {
 type toolCall struct {
 	name string
 	args json.RawMessage // an object, or a string holding one
-	id   string
 }
 
 type toolDef struct {
 	Name       string          `json:"name"`
 	Parameters json.RawMessage `json:"parameters"`
+}
+
+type tool struct {
+	toolDef
+	Function toolDef `json:"function"`
+	Tools    []tool  `json:"tools"` // of a responses namespace
 }
 
 // message is every shape at once: ollama and openai chat messages, and
@@ -60,6 +68,7 @@ type message struct {
 	Arguments json.RawMessage `json:"arguments"`
 	CallID    string          `json:"call_id"`
 	Output    json.RawMessage `json:"output"`
+	Tools     []tool          `json:"tools"` // found by a tool search
 }
 
 var seed = maphash.MakeSeed()
@@ -71,28 +80,20 @@ func readTurn(body []byte) (Turn, bool) {
 		return Turn{}, false
 	}
 	var b struct {
-		Tools []struct {
-			toolDef
-			Function toolDef `json:"function"`
-		} `json:"tools"`
+		Tools    []tool          `json:"tools"`
 		Messages []message       `json:"messages"`
 		Input    json.RawMessage `json:"input"`
 	}
 	if json.Unmarshal(body, &b) != nil || len(b.Tools) == 0 {
 		return Turn{}, false
 	}
-	tools := map[string]schema{}
-	for _, t := range b.Tools {
-		d := t.Function
-		if d.Name == "" {
-			d = t.toolDef
-		}
-		if d.Name != "" { // responses has built-in tools with no name
-			tools[d.Name] = parseSchema(d.Parameters)
-		}
-	}
 	if b.Messages == nil {
 		json.Unmarshal(b.Input, &b.Messages) // a plain string has no calls in it
+	}
+	tools := map[string]schema{}
+	addTools(tools, b.Tools)
+	for _, m := range b.Messages {
+		addTools(tools, m.Tools)
 	}
 
 	var calls []toolCall // since the user last spoke
@@ -100,15 +101,35 @@ func readTurn(body []byte) (Turn, bool) {
 	last := 0            // where the newest message with calls starts
 	grouped := false     // responses items: the next call is part of the same message
 	answered := false    // the agent said something without calling a tool
+	byID := map[string]int{}
+	next := 0 // the oldest call without a result in the newest message
 	add := func(name string, args json.RawMessage, id string) {
-		calls = append(calls, toolCall{name, args, id})
+		if id != "" {
+			byID[id] = len(calls)
+		}
+		calls = append(calls, toolCall{name, args})
 		results = append(results, "")
 		answered = false
 	}
+	// files a result under its call, in order for clients that send no id
+	settle := func(id string, out json.RawMessage) {
+		i, ok := byID[id]
+		if id == "" {
+			i, ok = next, next < len(calls)
+			next++
+		}
+		if ok {
+			results[i] = "=" + string(out)
+		}
+		answered = false
+	}
 	for _, m := range b.Messages {
+		if m.Type == "reasoning" { // sits between calls made together
+			continue
+		}
 		if m.Type == "function_call" {
 			if !grouped {
-				last = len(calls)
+				last, next = len(calls), len(calls)
 			}
 			grouped = true
 			add(m.Name, m.Arguments, m.CallID)
@@ -117,19 +138,20 @@ func readTurn(body []byte) (Turn, bool) {
 		grouped = false
 		switch {
 		case m.Type == "function_call_output":
-			settle(calls, results, m.CallID, m.Output)
+			settle(m.CallID, m.Output)
 		case m.Role == "tool":
-			settle(calls, results, m.ToolCallID, m.Content)
+			settle(m.ToolCallID, m.Content)
 		case m.Role == "assistant" && len(m.ToolCalls) == 0:
 			// the end of the job, or a word before a responses call
 			answered = true
 		case m.Role == "assistant":
-			last = len(calls)
+			last, next = len(calls), len(calls)
 			for _, c := range m.ToolCalls {
 				add(c.Function.Name, c.Function.Arguments, c.ID)
 			}
 		case m.Role == "user" && answered:
-			calls, results, last, answered = nil, nil, 0, false
+			calls, results, last, next, answered = nil, nil, 0, 0, false
+			clear(byID)
 		}
 	}
 	if answered {
@@ -151,7 +173,9 @@ func readTurn(body []byte) (Turn, bool) {
 	if n, period := repeat.Tail(keys); n >= repeat.Loop {
 		t.Loop, t.Times = calls[len(calls)-1].name, n
 		if period == 2 {
-			t.Loop = calls[len(calls)-2].name + " + " + t.Loop
+			// sorted, or the name would flip every turn
+			a, b := calls[len(calls)-2].name, t.Loop
+			t.Loop = min(a, b) + " + " + max(a, b)
 		}
 		before, _ := repeat.Tail(keys[:last])
 		t.NewLoop = before < repeat.Loop
@@ -159,14 +183,21 @@ func readTurn(body []byte) (Turn, bool) {
 	return t, true
 }
 
-// settle files a result under its call: by id, or the oldest one waiting
-// for clients that send none.
-func settle(calls []toolCall, results []string, id string, out json.RawMessage) {
-	for i := range calls {
-		if results[i] == "" && (id == "" || calls[i].id == id) {
-			results[i] = "=" + string(out)
-			return
+func addTools(to map[string]schema, tools []tool) {
+	for _, t := range tools {
+		addTools(to, t.Tools)
+		d := t.Function
+		if d.Name == "" {
+			d = t.toolDef
 		}
+		if d.Name == "" { // responses has built-in tools with no name
+			continue
+		}
+		s := parseSchema(d.Parameters)
+		if old, dup := to[d.Name]; dup && !reflect.DeepEqual(old, s) {
+			s = schema{} // same name in two namespaces, either could be meant
+		}
+		to[d.Name] = s
 	}
 }
 
@@ -219,6 +250,8 @@ func (s schema) fits(args json.RawMessage) bool {
 	return true
 }
 
+var jsonTypes = []string{"string", "number", "integer", "boolean", "object", "array", "null"}
+
 func typed(v, typ json.RawMessage) bool {
 	var one string
 	var any []string
@@ -226,6 +259,12 @@ func typed(v, typ json.RawMessage) bool {
 		any = []string{one}
 	} else if json.Unmarshal(typ, &any) != nil {
 		return true // no type, or something fancier
+	}
+	for i, t := range any {
+		any[i] = strings.ToLower(t) // gemini writes STRING
+		if !slices.Contains(jsonTypes, any[i]) {
+			return true
+		}
 	}
 	got := "number"
 	switch v[0] {
@@ -240,8 +279,11 @@ func typed(v, typ json.RawMessage) bool {
 	case 'n':
 		return true // null for an optional argument is common and harmless
 	}
-	if got == "number" && slices.Contains(any, "integer") && !strings.ContainsAny(string(v), ".eE") {
-		return true
+	if got == "number" && slices.Contains(any, "integer") {
+		f, _ := strconv.ParseFloat(string(v), 64)
+		if f == math.Trunc(f) { // 5.0 is an integer too
+			return true
+		}
 	}
 	return slices.Contains(any, got)
 }

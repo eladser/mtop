@@ -45,6 +45,7 @@ var dialects = map[string]struct {
 func TestReadTurn(t *testing.T) {
 	type step [3]string // name, args, result; empty name for the agent's answer and the next question
 	a, b := step{"read", `{"path":"a"}`, "same"}, step{"read", `{"path":"b"}`, "same"}
+	z := step{"zap", `{}`, "same"}
 	next := step{}
 	for _, c := range []struct {
 		name  string
@@ -64,7 +65,10 @@ func TestReadTurn(t *testing.T) {
 		{"loop", []step{b, a, a, a}, Turn{Calls: 1, Loop: "read", Times: 3, NewLoop: true}},
 		{"still the same loop", []step{a, a, a, a}, Turn{Calls: 1, Loop: "read", Times: 4}},
 		{"new results are progress", []step{a, {a[0], a[1], "1"}, {a[0], a[1], "2"}}, Turn{Calls: 1}},
+		{"a whole number", []step{{"read", `{"path":"a","limit":5.0}`, "x"}}, Turn{Calls: 1}},
 		{"pair", []step{a, b, a, b, a, b}, Turn{Calls: 1, Loop: "read + read", Times: 3, NewLoop: true}},
+		{"pair, one turn on", []step{a, z, a, z, a, z, a}, Turn{Calls: 1, Bad: 0, Loop: "read + zap", Times: 3}},
+		{"pair, two turns on", []step{z, a, z, a, z, a, z}, Turn{Calls: 1, Bad: 1, Loop: "read + zap", Times: 3}},
 		{"asked again", []step{a, next, a, next, a}, Turn{Calls: 1}},
 		{"answered", []step{a, a, a, next}, Turn{}},
 	} {
@@ -91,6 +95,33 @@ func TestReadTurn(t *testing.T) {
 	if got, ok := readTurn([]byte(two)); !ok || got != (Turn{Calls: 2, Bad: 1}) {
 		t.Errorf("two calls: %+v", got)
 	}
+	// the first call was interrupted, its result never came
+	o := dialects["ollama"]
+	same := o.turn(0, "read", `{"path":"a"}`, "same")
+	stopped := fmt.Sprintf(o.body, `{"role":"assistant","tool_calls":[{"function":{"name":"read","arguments":{"path":"z"}}}]},`+o.user+","+same+","+same+","+same)
+	if got, _ := readTurn([]byte(stopped)); got != (Turn{Calls: 1, Loop: "read", Times: 3, NewLoop: true}) {
+		t.Errorf("after an interrupted call: %+v", got)
+	}
+
+	call := func(id int, name, args string) string {
+		return fmt.Sprintf(`{"type":"function_call","call_id":"c%d","name":%q,"arguments":%q}`, id, name, args)
+	}
+	const found = `{"type":"function","name":"find","parameters":{"type":"OBJECT","properties":{"q":{"type":"STRING"},"n":{"type":"int"}},"required":["q"]}}`
+	for name, c := range map[string]struct {
+		tools, input string
+		want         Turn
+	}{
+		"thinking between calls": {found, `{"type":"reasoning"},` + call(1, "find", `{"q":"a"}`) + `,{"type":"reasoning"},` + call(2, "find", `{"q":"b"}`), Turn{Calls: 2}},
+		"text after the call":    {found, call(1, "find", `{"q":"a"}`) + `,{"type":"message","role":"assistant","content":"looking"},{"type":"function_call_output","call_id":"c1","output":"x"}`, Turn{Calls: 1}},
+		"namespace":              {`{"type":"namespace","name":"mcp","tools":[` + found + `]}`, call(1, "find", `{"q":"a","n":1}`), Turn{Calls: 1}},
+		"namespace, bad call":    {`{"type":"namespace","name":"mcp","tools":[` + found + `]}`, call(1, "find", `{"q":1}`), Turn{Calls: 1, Bad: 1}},
+		"tool search":            {`{"type":"tool_search"}`, `{"type":"tool_search_output","tools":[` + found + `]},` + call(1, "find", `{"q":"a"}`), Turn{Calls: 1}},
+	} {
+		if got, ok := readTurn([]byte(`{"tools":[` + c.tools + `],"input":[` + c.input + `]}`)); !ok || got != c.want {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+		}
+	}
+
 	for _, body := range []string{``, `{"tools":[`, `{"messages":[{"role":"user","content":"hi"}]}`, `{"tools":[],"messages":[]}`, `{"tools":null}`} {
 		if got, ok := readTurn([]byte(body)); ok {
 			t.Errorf("%s: %+v", body, got)
@@ -111,9 +142,13 @@ func FuzzReadTurn(f *testing.F) {
 // The counts go to the model that answered, a reply that breaks off
 // doesn't count, and one made of nothing but tool calls does.
 func TestAgentThroughProxy(t *testing.T) {
-	cut := false
+	cut, busy := false, false
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
+		if busy {
+			http.Error(w, `{"error":"server busy"}`, http.StatusServiceUnavailable)
+			return
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, `data: {"model":"alias","choices":[{"delta":{"tool_calls":[{"function":{"name":"read"}}]}}]}`+"\n\n")
 		if cut {
@@ -148,7 +183,9 @@ func TestAgentThroughProxy(t *testing.T) {
 	eventually(t, 2*time.Second, func() bool { return calls() == 1 })
 	cut = true
 	send(bad, good)
-	cut = false
+	cut, busy = false, true
+	send(bad, good)
+	busy = false
 	send(bad, good)
 	eventually(t, 2*time.Second, func() bool { return calls() == 2 })
 	send(good, good, good)

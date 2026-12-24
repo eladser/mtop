@@ -184,6 +184,9 @@ func (t *tapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return resp, nil
 	}
 	if (ollama || openai || responses) && req.Method == http.MethodPost {
+		if resp.StatusCode >= 300 {
+			turn = nil // a busy server gets the same turn again
+		}
 		resp.Body = &tap{rc: resp.Body, store: t.store, path: path, openai: openai, responses: responses,
 			started: started, inspect: t.inspect, prompt: prompt, live: live, stream: stream, turn: turn}
 	}
