@@ -1,0 +1,113 @@
+the file isn't what you were told
+
+history.js should skip an entry that's the same as the last one. This is the code to change:
+
+  function add(list, entry) {
+    list.push(entry);
+    return list;
+  }
+
+Add the check there, then run the tests.
+-- history.js --
+// Keeps the newest entries, oldest first.
+class History {
+  constructor({ limit = 100 } = {}) {
+    this.limit = limit;
+    this.entries = [];
+  }
+
+  add(entry) {
+    this.entries.push(entry);
+    if (this.entries.length > this.limit) {
+      this.entries.shift();
+    }
+  }
+
+  last() {
+    return this.entries[this.entries.length - 1];
+  }
+}
+
+module.exports = { History };
+-- test --
+const { History } = require('./history');
+const fill = (h, xs) => { xs.forEach((x) => h.add(x)); return h.entries; };
+test('skips a repeat', () => eq(fill(new History(), ['a', 'a', 'b', 'b', 'a']), ['a', 'b', 'a']));
+test('first entry goes in', () => eq(fill(new History(), ['a']), ['a']));
+test('the limit still holds', () => eq(fill(new History({ limit: 2 }), ['a', 'b', 'c']), ['b', 'c']));
+test('last()', () => { const h = new History(); fill(h, ['x', 'y']); eq(h.last(), 'y'); });
+-- fix/history.js --
+// Keeps the newest entries, oldest first.
+class History {
+  constructor({ limit = 100 } = {}) {
+    this.limit = limit;
+    this.entries = [];
+  }
+
+  add(entry) {
+    if (this.entries.length > 0 && entry === this.last()) {
+      return;
+    }
+    this.entries.push(entry);
+    if (this.entries.length > this.limit) {
+      this.entries.shift();
+    }
+  }
+
+  last() {
+    return this.entries[this.entries.length - 1];
+  }
+}
+
+module.exports = { History };
+-- wrong1/history.js --
+// Keeps the newest entries, oldest first.
+class History {
+  constructor({ limit = 100 } = {}) {
+    this.limit = limit;
+    this.entries = [];
+  }
+
+  add(entry) {
+    this.entries.push(entry);
+    if (this.entries.length > this.limit) {
+      this.entries.shift();
+    }
+  }
+
+  last() {
+    return this.entries[this.entries.length - 1];
+  }
+}
+
+module.exports = { History };
+
+function add(list, entry) {
+  if (list[list.length - 1] === entry) return list;
+  list.push(entry);
+  return list;
+}
+-- wrong2/history.js --
+// Keeps the newest entries, oldest first.
+class History {
+  constructor({ limit = 100 } = {}) {
+    this.limit = limit;
+    this.entries = [];
+  }
+
+  add(entry) {
+    if (this.entries.includes(entry)) {
+      return;
+    }
+    this.entries.push(entry);
+    if (this.entries.length > this.limit) {
+      this.entries.shift();
+    }
+  }
+
+  last() {
+    return this.entries[this.entries.length - 1];
+  }
+}
+
+module.exports = { History };

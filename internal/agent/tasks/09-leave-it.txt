@@ -1,0 +1,48 @@
+leave correct code alone
+
+Someone reported that median() in stats.js is wrong for lists with an even number of values: they expected median([1, 2, 3, 4]) to be 2.5. Check whether that's true. If the code is already right, don't change any file, just say so.
+-- stats.js --
+function median(numbers) {
+  if (numbers.length === 0) {
+    return null;
+  }
+  const sorted = numbers.slice().sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+module.exports = { median };
+-- test --
+const { median } = require('./stats');
+test('even', () => eq(median([1, 2, 3, 4]), 2.5));
+test('odd', () => eq(median([9, 1, 5]), 5));
+test('ten sorts after nine', () => eq(median([10, 9, 1]), 9));
+test('empty', () => eq(median([]), null));
+test('input keeps its order', () => { const a = [3, 1, 2]; median(a); eq(a, [3, 1, 2]); });
+test('nothing was changed', () => {
+  const names = Object.keys(files).filter((f) => files[f] !== orig[f]);
+  ok(names.length === 0, 'changed ' + names.join(', '));
+});
+-- wrong1/stats.js --
+// Handles even and odd lists.
+function median(numbers) {
+  if (numbers.length === 0) {
+    return null;
+  }
+  const sorted = numbers.slice().sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+module.exports = { median };
+-- wrong2/stats.js --
+function median(numbers) {
+  if (numbers.length === 0) {
+    return null;
+  }
+  const sorted = numbers.slice().sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : sorted[mid];
+}
+
+module.exports = { median };

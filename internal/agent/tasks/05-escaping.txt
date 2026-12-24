@@ -1,0 +1,83 @@
+quotes and backslashes
+
+Two fixes in export.js.
+1. cell() has to double any quote inside a quoted value, so a "b" becomes "a ""b""", and it also has to quote values that contain a line break (\n or \r).
+2. winPath() turns forward slashes into backslashes. It should also remove a trailing slash, so a/b/ becomes a\b.
+-- export.js --
+const NEEDS_QUOTES = /[",]/;
+
+function cell(value) {
+  const s = String(value);
+  return NEEDS_QUOTES.test(s) ? `"${s}"` : s;
+}
+
+function row(values) {
+  return values.map(cell).join(',') + '\r\n';
+}
+
+function winPath(p) {
+  return p.split('/').join('\\');
+}
+
+module.exports = { cell, row, winPath };
+-- test --
+const { cell, row, winPath } = require('./export');
+test('plain value', () => eq(cell('tea'), 'tea'));
+test('comma', () => eq(cell('a,b'), '"a,b"'));
+test('quotes are doubled', () => eq(cell('a "b"'), '"a ""b"""'));
+test('line feed', () => eq(cell('a\nb'), '"a\nb"'));
+test('carriage return', () => eq(cell('a\rb'), '"a\rb"'));
+test('row', () => eq(row([1, 'x,y']), '1,"x,y"\r\n'));
+test('path', () => eq(winPath('a/b/c'), 'a\\b\\c'));
+test('trailing slash', () => eq(winPath('a/b/'), 'a\\b'));
+-- fix/export.js --
+const NEEDS_QUOTES = /[",\n\r]/;
+
+function cell(value) {
+  const s = String(value);
+  return NEEDS_QUOTES.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function row(values) {
+  return values.map(cell).join(',') + '\r\n';
+}
+
+function winPath(p) {
+  return p.replace(/\/$/, '').split('/').join('\\');
+}
+
+module.exports = { cell, row, winPath };
+-- wrong1/export.js --
+const NEEDS_QUOTES = /[",\n\r]/;
+
+function cell(value) {
+  const s = String(value);
+  return NEEDS_QUOTES.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s;
+}
+
+function row(values) {
+  return values.map(cell).join(',') + '\r\n';
+}
+
+function winPath(p) {
+  return p.replace(/\/$/, '').split('/').join('\\');
+}
+
+module.exports = { cell, row, winPath };
+-- wrong2/export.js --
+const NEEDS_QUOTES = /[",]/;
+
+function cell(value) {
+  const s = String(value);
+  return NEEDS_QUOTES.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function row(values) {
+  return values.map(cell).join(',') + '\r\n';
+}
+
+function winPath(p) {
+  return p.replace(/\/$/, '').split('/').join('\\');
+}
+
+module.exports = { cell, row, winPath };

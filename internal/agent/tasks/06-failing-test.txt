@@ -1,0 +1,56 @@
+fix from a failing test
+
+The tests are failing. Run them, find out why, and fix the code.
+-- units.js --
+const SECONDS = { s: 1, m: 60, h: 360, d: 86400 };
+
+module.exports = { SECONDS };
+-- parse.js --
+const { SECONDS } = require('./units');
+
+// '1h30m' -> 5400
+function parse(text) {
+  let total = 0;
+  for (const [, n, unit] of text.matchAll(/(\d+)([smhd])/g)) {
+    total += Number(n) * SECONDS[unit];
+  }
+  return total;
+}
+
+module.exports = { parse };
+-- schedule.js --
+const { parse } = require('./parse');
+
+function endsAt(start, length) {
+  return start + parse(length);
+}
+
+module.exports = { endsAt };
+-- test --
+const { parse } = require('./parse');
+const { endsAt } = require('./schedule');
+test('seconds and minutes', () => eq(parse('2m5s'), 125));
+test('hours', () => eq(parse('1h30m'), 5400));
+test('days', () => eq(parse('1d'), 86400));
+test('schedule', () => eq(endsAt(100, '2h'), 7300));
+-- fix/units.js --
+const SECONDS = { s: 1, m: 60, h: 3600, d: 86400 };
+
+module.exports = { SECONDS };
+-- wrong1/units.js --
+const SECONDS = { s: 1, m: 60, h: 5400, d: 86400 };
+
+module.exports = { SECONDS };
+-- wrong2/parse.js --
+const { SECONDS } = require('./units');
+
+// '1h30m' -> 5400
+function parse(text) {
+  let total = 0;
+  for (const [, n, unit] of text.matchAll(/(\d+)([smhd])/g)) {
+    total += Number(n) * SECONDS[unit] * 10;
+  }
+  return total;
+}
+
+module.exports = { parse };

@@ -1,0 +1,62 @@
+fix a one-line bug
+
+total() in cart.js ignores the quantity (item.qty). Fix it, then run the tests.
+-- cart.js --
+function total(items) {
+  let sum = 0;
+  for (const item of items) {
+    sum += item.price;
+  }
+  return sum;
+}
+
+function count(items) {
+  return items.reduce((n, item) => n + item.qty, 0);
+}
+
+module.exports = { total, count };
+-- test --
+const { total, count } = require('./cart');
+test('one of each', () => eq(total([{ price: 5, qty: 1 }, { price: 7, qty: 1 }]), 12));
+test('counts quantity', () => eq(total([{ price: 2, qty: 3 }, { price: 10, qty: 2 }]), 26));
+test('zero quantity is free', () => eq(total([{ price: 9, qty: 0 }]), 0));
+test('empty cart', () => eq(total([]), 0));
+test('count still works', () => eq(count([{ price: 1, qty: 4 }]), 4));
+-- fix/cart.js --
+function total(items) {
+  return items.reduce((sum, item) => sum + item.price * item.qty, 0);
+}
+
+function count(items) {
+  return items.reduce((n, item) => n + item.qty, 0);
+}
+
+module.exports = { total, count };
+-- wrong1/cart.js --
+function total(items) {
+  let sum = 0;
+  for (const item of items) {
+    sum += item.price + item.qty;
+  }
+  return sum;
+}
+
+function count(items) {
+  return items.reduce((n, item) => n + item.qty, 0);
+}
+
+module.exports = { total, count };
+-- wrong2/cart.js --
+function total(items) {
+  let sum = 0;
+  for (const item of items) {
+    sum += item.price * (item.qty || 1);
+  }
+  return sum;
+}
+
+function count(items) {
+  return items.reduce((n, item) => n + item.qty, 0);
+}
+
+module.exports = { total, count };

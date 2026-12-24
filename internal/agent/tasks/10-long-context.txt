@@ -1,0 +1,56 @@
+a small bug after a long read
+
+pad: 70000
+
+Now the job: in paging.js, page numbers start at 1, but page(items, 1, size) skips the first page. Fix it, then run the tests.
+-- paging.js --
+function page(items, number, size) {
+  const start = number * size;
+  return items.slice(start, start + size);
+}
+
+function pages(items, size) {
+  return Math.ceil(items.length / size);
+}
+
+module.exports = { page, pages };
+-- test --
+const { page, pages } = require('./paging');
+const items = [1, 2, 3, 4, 5];
+test('first page', () => eq(page(items, 1, 2), [1, 2]));
+test('second page', () => eq(page(items, 2, 2), [3, 4]));
+test('last page', () => eq(page(items, 3, 2), [5]));
+test('pages', () => eq(pages(items, 2), 3));
+-- fix/paging.js --
+function page(items, number, size) {
+  const start = (number - 1) * size;
+  return items.slice(start, start + size);
+}
+
+function pages(items, size) {
+  return Math.ceil(items.length / size);
+}
+
+module.exports = { page, pages };
+-- wrong1/paging.js --
+function page(items, number, size) {
+  const start = number * size - 1;
+  return items.slice(start, start + size);
+}
+
+function pages(items, size) {
+  return Math.ceil(items.length / size);
+}
+
+module.exports = { page, pages };
+-- wrong2/paging.js --
+function page(items, number, size) {
+  const start = 0;
+  return items.slice(start, start + size);
+}
+
+function pages(items, size) {
+  return Math.ceil(items.length / size);
+}
+
+module.exports = { page, pages };

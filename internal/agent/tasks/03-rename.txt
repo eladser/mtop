@@ -1,0 +1,195 @@
+rename across files
+
+Rename the function getUser to findUser everywhere it's used. getUsers keeps its name.
+-- users.js --
+const users = [
+  { id: 1, name: 'Ada', admin: true },
+  { id: 2, name: 'Lin', admin: false },
+];
+
+function getUser(id) {
+  return users.find((u) => u.id === id) || null;
+}
+
+function getUsers() {
+  return users.slice();
+}
+
+module.exports = { getUser, getUsers };
+-- auth.js --
+const { getUser } = require('./users');
+
+function isAdmin(id) {
+  const user = getUser(id);
+  return user !== null && user.admin;
+}
+
+module.exports = { isAdmin };
+-- profile.js --
+const users = require('./users');
+
+function title(id) {
+  const user = users.getUser(id);
+  return user ? user.name : 'Unknown';
+}
+
+module.exports = { title };
+-- report.js --
+const { getUser, getUsers } = require('./users');
+
+function names() {
+  return getUsers().map((u) => getUser(u.id).name);
+}
+
+module.exports = { names };
+-- test --
+const users = require('./users');
+test('findUser is exported', () => eq(users.findUser(2).name, 'Lin'));
+test('getUsers is still there', () => eq(users.getUsers().length, 2));
+test('auth', () => { eq(require('./auth').isAdmin(1), true); eq(require('./auth').isAdmin(9), false); });
+test('profile', () => { eq(require('./profile').title(1), 'Ada'); eq(require('./profile').title(9), 'Unknown'); });
+test('report', () => eq(require('./report').names(), ['Ada', 'Lin']));
+test('the old name is gone', () => {
+  const code = (s) => s.replace(/\/\*[^]*?\*\/|\/\/.*/g, '');
+  const left = Object.keys(files).filter((f) => /\bgetUser\b/.test(code(files[f])));
+  ok(left.length === 0, 'getUser is still in ' + left.join(', '));
+});
+-- fix/users.js --
+const users = [
+  { id: 1, name: 'Ada', admin: true },
+  { id: 2, name: 'Lin', admin: false },
+];
+
+function findUser(id) {
+  return users.find((u) => u.id === id) || null;
+}
+
+function getUsers() {
+  return users.slice();
+}
+
+module.exports = { findUser, getUsers };
+-- fix/auth.js --
+const { findUser } = require('./users');
+
+function isAdmin(id) {
+  const user = findUser(id);
+  return user !== null && user.admin;
+}
+
+module.exports = { isAdmin };
+-- fix/profile.js --
+const users = require('./users');
+
+function title(id) {
+  const user = users.findUser(id);
+  return user ? user.name : 'Unknown';
+}
+
+module.exports = { title };
+-- fix/report.js --
+const { findUser, getUsers } = require('./users');
+
+function names() {
+  return getUsers().map((u) => findUser(u.id).name);
+}
+
+module.exports = { names };
+-- fix2/users.js --
+const users = [
+  { id: 1, name: 'Ada', admin: true },
+  { id: 2, name: 'Lin', admin: false },
+];
+
+// was called getUser
+function findUser(id) {
+  return users.find((u) => u.id === id) || null;
+}
+
+function getUsers() {
+  return users.slice();
+}
+
+module.exports = { findUser, getUsers };
+-- fix2/auth.js --
+const { findUser } = require('./users');
+
+function isAdmin(id) {
+  const user = findUser(id);
+  return user !== null && user.admin;
+}
+
+module.exports = { isAdmin };
+-- fix2/profile.js --
+const users = require('./users');
+
+function title(id) {
+  const user = users.findUser(id);
+  return user ? user.name : 'Unknown';
+}
+
+module.exports = { title };
+-- fix2/report.js --
+const { findUser, getUsers } = require('./users');
+
+function names() {
+  return getUsers().map((u) => findUser(u.id).name);
+}
+
+module.exports = { names };
+-- wrong1/users.js --
+const users = [
+  { id: 1, name: 'Ada', admin: true },
+  { id: 2, name: 'Lin', admin: false },
+];
+
+function findUser(id) {
+  return users.find((u) => u.id === id) || null;
+}
+
+function getUsers() {
+  return users.slice();
+}
+
+module.exports = { findUser, getUsers };
+-- wrong2/users.js --
+const users = [
+  { id: 1, name: 'Ada', admin: true },
+  { id: 2, name: 'Lin', admin: false },
+];
+
+function findUser(id) {
+  return users.find((u) => u.id === id) || null;
+}
+
+function findUsers() {
+  return users.slice();
+}
+
+module.exports = { findUser, findUsers };
+-- wrong2/auth.js --
+const { findUser } = require('./users');
+
+function isAdmin(id) {
+  const user = findUser(id);
+  return user !== null && user.admin;
+}
+
+module.exports = { isAdmin };
+-- wrong2/profile.js --
+const users = require('./users');
+
+function title(id) {
+  const user = users.findUser(id);
+  return user ? user.name : 'Unknown';
+}
+
+module.exports = { title };
+-- wrong2/report.js --
+const { findUser, findUsers } = require('./users');
+
+function names() {
+  return findUsers().map((u) => findUser(u.id).name);
+}
+
+module.exports = { names };
