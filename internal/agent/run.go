@@ -17,8 +17,7 @@ const system = `You are a coding agent working on a small JavaScript project. Yo
 
 const (
 	maxTurns  = 20
-	replyTk   = 8 << 10  // one reply, thinking included
-	maxTk     = 32 << 10 // all replies in a run
+	maxTk     = 32 << 10 // all replies in a run, thinking included
 	DefTime   = 5 * time.Minute
 	DefCtx    = 32 << 10
 	DefRuns   = 3
@@ -105,7 +104,7 @@ func (m Model) Try(ctx context.Context, t Task, seed int) (Run, error) {
 			r.End = Turns
 			break
 		}
-		most := min(replyTk, maxTk-r.OutTk)
+		most := maxTk - r.OutTk
 		if m.Ctx > 0 {
 			// vLLM refuses a request whose limit doesn't fit, and Ollama
 			// drops the start of the conversation to make room
