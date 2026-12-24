@@ -44,7 +44,7 @@ func TestRunawayCode(t *testing.T) {
 	for _, c := range []struct{ name, src, want string }{
 		{"endless loop", "while (true) {}", "timed out"},
 		{"huge string", "let s = 'x'; while (true) s += s;", "Invalid array or string length"},
-		{"memory", "const a = []; while (true) a.push('x'.repeat(1e6) + a.length);", "ran out of memory"},
+		{"memory", "const a = []; while (true) a.push(new Uint8Array(1e7));", "ran out of memory"},
 		{"array", "const a = []; while (true) a.push({});", "memory|crashed|timed out"},
 		{"recursion", "function f() { return f() + 1 } f();", "FAIL"},
 	} {
