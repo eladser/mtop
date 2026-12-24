@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.9.0 (2026-12-24)
 
 ### Added
 - `mtop agent <model>` gives a model 14 small coding jobs, 3 runs each, with tools to list, read, edit and write files and run the tests, and checks the result by running the code. The tasks are JavaScript and run inside mtop in a sandbox with no disk or network, so there's nothing to install. The scorecard lists passes per task and why runs failed, valid tool calls, edits applied, loops, prefill and decode speed at several context sizes, VRAM and energy, and ends with a verdict: small fixes and bigger jobs are each `good for` (80% of runs or more), `hit and miss on` (50% or more) or `not good for`. Several models run one after the other and end in a table side by side. `-quick` runs three tasks once, without a verdict. Tested on Ollama 0.32, llama.cpp b13044 and vLLM 0.35.0; `-openai` takes the url of any other OpenAI-style server.

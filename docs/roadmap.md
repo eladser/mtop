@@ -53,6 +53,27 @@
 - Bubble Tea v2
 - Reasoning models: thinking counted and shown; inspector capture for OpenAI-style and `/v1/responses` traffic
 
+## 1.6 (shipped)
+
+- Requests in flight with live tok/s, time to first token and decode time
+- A line that says why the selected model is slow
+- `mtop --demo`
+
+## 1.7 (shipped)
+
+- How much context fits on the GPU, for Ollama models
+
+## 1.8 (shipped)
+
+- Grafana dashboard, and `/metrics` counters that hold up under `rate()`
+- The context fit line for llama.cpp routers
+- Prefix cache hit rate for vLLM and SGLang
+
+## 1.9 (shipped)
+
+- `mtop agent`: small coding jobs for a model, checked by running the code, with saved results
+- Tool calls and loops of a live agent, in the models pane, `-notify`, `/metrics` and Grafana
+
 ## Later / maybe
 
 - powermetrics without sudo (a small signed helper, or live with the requirement)

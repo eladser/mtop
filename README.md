@@ -55,6 +55,8 @@ The same port answers `/metrics` in prometheus format: requests, prompt and outp
 
 Point a coding agent at the proxy and the selected model gets one more line: `tools 97% valid · 1 loop`. A call is valid when the tool exists and the arguments are the ones it asks for. A loop is the same call getting the same result three times in a row, or two calls taking turns. While it lasts, the line under the models table reads `agent repeating edit_file, 4x`, and `-notify` sends a notification. Both counts are in `/metrics` and the Grafana dashboard.
 
+![mtop with an agent stuck in a loop](docs/img/screenshot.png)
+
 mtop reads this from the requests, since the agent sends the whole conversation every time. It keeps counts and tool names only. It works for agents that use Ollama's own API or an OpenAI-style one; Anthropic-style requests aren't counted.
 
 ## Keys
@@ -110,7 +112,7 @@ Small fixes and bigger jobs (a rename across files, an undo feature, merging cop
 
 Give it several models and it ends with a table side by side. `-quick` runs three jobs once, for a first impression without a verdict. On an RTX 5090 a full test took between 2 and 45 minutes, depending on the model. Ctrl+C prints what's done so far.
 
-It loads Ollama models with a 32k context, or what fits on the GPU if that's less (`-ctx` changes it). It asks every server mtop knows for the model; `-openai http://127.0.0.1:8080/v1` picks one. Tested on Ollama, llama.cpp and vLLM, which needs `--enable-auto-tool-choice` and the `--tool-call-parser` for your model.
+It loads Ollama models with a 32k context, or what fits on the GPU if that's less (`-ctx` changes it). It asks every server mtop knows for the model; `-openai http://127.0.0.1:8080/v1` picks one. vLLM has to be started with `--enable-auto-tool-choice` and the `--tool-call-parser` for your model.
 
 Results are saved in `~/.mtop/agent`. After a new quant, driver or Ollama version, run it again and `mtop agent -last qwen3:8b` shows what changed. Models don't answer the same way twice, so it only says better or worse when the difference is bigger than chance. `-md` prints a Markdown table for an issue or a post, and `-card out.svg` draws this:
 
@@ -198,7 +200,7 @@ No. It only reads `/health`, `/props`, `/models` and `/metrics`, which the serve
 On Linux, AMD works with `amd-smi` or `rocm-smi`. On Windows, AMD and Intel GPUs come from the system performance counters: util and memory, temp and power show `n/a`. Apple Silicon gives you the unified-memory figure on its own. GPU utilization there comes from `powermetrics`, which needs root, so run mtop with `sudo` on a Mac if you want that number too.
 
 **tok/s looks different between ollama and openai-style requests.**
-Ollama reports its own generation timings, so that number is real decode speed. OpenAI-style responses carry no timings, so mtop divides tokens by wall-clock time, which folds in prompt processing. Close, not identical.
+Ollama and llama.cpp report their own generation timings, so that number is real decode speed. For other streamed OpenAI-style requests mtop divides the output tokens by the time since the first one, which comes close. Without streaming there's only the total time, prompt processing included, so those read lower.
 
 **Does it phone home?**
 Never. No accounts, no telemetry, it only talks to your own servers. The proxy also turns away cross-origin and non-loopback callers, so a browser tab can't reach through it to your ollama.
