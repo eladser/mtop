@@ -1,0 +1,223 @@
+a feature with several rules
+
+Extend the editor in editor.js.
+1. redo() brings back what undo() took away. Like undo(), it returns true if it did something and false if there was nothing to do. A new edit clears what could be redone.
+2. Typing is undone in one go: an insert that starts exactly where the insert before it ended joins that step. A remove, undo, redo or save in between starts a new step.
+3. save() marks the current text as saved, and dirty() says whether the text is different from the saved one. A new editor isn't dirty.
+Then make title() in title.js put "* " in front of the name while there are unsaved changes.
+-- text.js --
+// An edit takes out `del` characters at `at` and puts `ins` there.
+function apply(text, { at, del, ins }) {
+  return text.slice(0, at) + ins + text.slice(at + del);
+}
+
+// The edit that takes `edit` back. `text` is the text before it.
+function invert(text, { at, del, ins }) {
+  return { at, del: ins.length, ins: text.slice(at, at + del) };
+}
+
+module.exports = { apply, invert };
+-- editor.js --
+const { apply, invert } = require('./text');
+
+function createEditor(text = '') {
+  const undos = [];
+
+  function change(edit) {
+    undos.push(invert(text, edit));
+    text = apply(text, edit);
+  }
+
+  return {
+    text: () => text,
+    insert: (at, ins) => change({ at, del: 0, ins }),
+    remove: (at, del) => change({ at, del, ins: '' }),
+    undo() {
+      const edit = undos.pop();
+      if (!edit) return false;
+      text = apply(text, edit);
+      return true;
+    },
+  };
+}
+
+module.exports = { createEditor };
+-- title.js --
+function title(editor, name) {
+  return name;
+}
+
+module.exports = { title };
+-- test --
+const { createEditor } = require('./editor');
+const { title } = require('./title');
+test('undo', () => { const e = createEditor('ab'); e.remove(0, 1); eq(e.text(), 'b'); eq(e.undo(), true); eq(e.text(), 'ab'); eq(e.undo(), false); });
+test('redo', () => { const e = createEditor('ab'); eq(e.redo(), false); e.remove(0, 1); e.undo(); eq(e.redo(), true); eq(e.text(), 'b'); eq(e.redo(), false); e.undo(); eq(e.text(), 'ab'); });
+test('a new edit clears redo', () => { const e = createEditor('ab'); e.remove(0, 1); e.undo(); e.insert(2, 'c'); eq(e.redo(), false); eq(e.text(), 'abc'); });
+test('typing is one step', () => { const e = createEditor(); e.insert(0, 'a'); e.insert(1, 'bc'); e.insert(3, 'd'); eq(e.text(), 'abcd'); e.undo(); eq(e.text(), ''); e.redo(); eq(e.text(), 'abcd'); });
+test('an insert elsewhere is its own step', () => { const e = createEditor(); e.insert(0, 'ab'); e.insert(0, 'x'); e.undo(); eq(e.text(), 'ab'); });
+test('undo ends the typing', () => { const e = createEditor(); e.insert(0, 'ab'); e.remove(1, 1); e.undo(); e.insert(2, 'c'); e.undo(); eq(e.text(), 'ab'); });
+test('redo ends the typing', () => { const e = createEditor(); e.insert(0, 'ab'); e.undo(); e.redo(); e.insert(2, 'c'); e.undo(); eq(e.text(), 'ab'); });
+test('save ends the typing', () => { const e = createEditor(); e.insert(0, 'a'); e.save(); e.insert(1, 'b'); eq(e.dirty(), true); e.undo(); eq(e.text(), 'a'); eq(e.dirty(), false); });
+test('dirty', () => { const e = createEditor('x'); eq(e.dirty(), false); e.insert(1, 'y'); eq(e.dirty(), true); e.undo(); eq(e.dirty(), false); e.redo(); e.save(); eq(e.dirty(), false); e.undo(); eq(e.dirty(), true); });
+test('title', () => { const e = createEditor(); eq(title(e, 'notes'), 'notes'); e.insert(0, 'a'); eq(title(e, 'notes'), '* notes'); });
+-- fix/editor.js --
+const { apply, invert } = require('./text');
+
+function createEditor(text = '') {
+  const undos = [];
+  const redos = [];
+  let saved = text;
+  let end = -1; // where the last insert stopped, if typing can go on there
+
+  function change(edit) {
+    undos.push(invert(text, edit));
+    redos.length = 0;
+    text = apply(text, edit);
+    end = -1;
+  }
+
+  function step(from, to) {
+    const edit = from.pop();
+    end = -1;
+    if (!edit) return false;
+    to.push(invert(text, edit));
+    text = apply(text, edit);
+    return true;
+  }
+
+  return {
+    text: () => text,
+    insert(at, ins) {
+      if (at === end) {
+        undos[undos.length - 1].del += ins.length;
+        text = apply(text, { at, del: 0, ins });
+      } else {
+        change({ at, del: 0, ins });
+      }
+      end = at + ins.length;
+    },
+    remove: (at, del) => change({ at, del, ins: '' }),
+    undo: () => step(undos, redos),
+    redo: () => step(redos, undos),
+    save() {
+      saved = text;
+      end = -1;
+    },
+    dirty: () => text !== saved,
+  };
+}
+
+module.exports = { createEditor };
+-- fix/title.js --
+function title(editor, name) {
+  return (editor.dirty() ? '* ' : '') + name;
+}
+
+module.exports = { title };
+-- wrong1/editor.js --
+const { apply, invert } = require('./text');
+
+function createEditor(text = '') {
+  const undos = [];
+  const redos = [];
+  let saved = text;
+  let end = -1; // where the last insert stopped, if typing can go on there
+
+  function change(edit) {
+    undos.push(invert(text, edit));
+    redos.length = 0;
+    text = apply(text, edit);
+    end = -1;
+  }
+
+  function step(from, to) {
+    const edit = from.pop();
+    end = -1;
+    if (!edit) return false;
+    to.push(invert(text, edit));
+    text = apply(text, edit);
+    return true;
+  }
+
+  return {
+    text: () => text,
+    insert(at, ins) {
+      if (at === end) {
+        undos[undos.length - 1].del += ins.length;
+        text = apply(text, { at, del: 0, ins });
+      } else {
+        change({ at, del: 0, ins });
+      }
+      end = at + ins.length;
+    },
+    remove: (at, del) => change({ at, del, ins: '' }),
+    undo: () => step(undos, redos),
+    redo: () => step(redos, undos),
+    save() {
+      saved = text;
+    },
+    dirty: () => text !== saved,
+  };
+}
+
+module.exports = { createEditor };
+-- wrong1/title.js --
+function title(editor, name) {
+  return (editor.dirty() ? '* ' : '') + name;
+}
+
+module.exports = { title };
+-- wrong2/editor.js --
+const { apply, invert } = require('./text');
+
+function createEditor(text = '') {
+  const undos = [];
+  const redos = [];
+  let saved = text;
+  let end = -1; // where the last insert stopped, if typing can go on there
+
+  function change(edit) {
+    undos.push(invert(text, edit));
+    text = apply(text, edit);
+    end = -1;
+  }
+
+  function step(from, to) {
+    const edit = from.pop();
+    end = -1;
+    if (!edit) return false;
+    to.push(invert(text, edit));
+    text = apply(text, edit);
+    return true;
+  }
+
+  return {
+    text: () => text,
+    insert(at, ins) {
+      if (at === end) {
+        undos[undos.length - 1].del += ins.length;
+        text = apply(text, { at, del: 0, ins });
+      } else {
+        change({ at, del: 0, ins });
+      }
+      end = at + ins.length;
+    },
+    remove: (at, del) => change({ at, del, ins: '' }),
+    undo: () => step(undos, redos),
+    redo: () => step(redos, undos),
+    save() {
+      saved = text;
+      end = -1;
+    },
+    dirty: () => text !== saved,
+  };
+}
+
+module.exports = { createEditor };
+-- wrong2/title.js --
+function title(editor, name) {
+  return (editor.dirty() ? '* ' : '') + name;
+}
+
+module.exports = { title };

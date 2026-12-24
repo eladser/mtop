@@ -16,9 +16,9 @@ import (
 const system = `You are a coding agent working on a small JavaScript project. You can only see and change it through the tools. Read a file before you change it. When the job is done, answer with one short sentence and no tool call.`
 
 const (
-	maxTurns  = 12
+	maxTurns  = 20
 	replyTk   = 8 << 10  // one reply, thinking included
-	maxTk     = 24 << 10 // all replies in a run
+	maxTk     = 32 << 10 // all replies in a run
 	DefTime   = 5 * time.Minute
 	DefCtx    = 32 << 10
 	DefRuns   = 3

@@ -76,6 +76,10 @@ func perfect(t Task, turn int, _ string) chat.Msg {
 	case 2:
 		var cs []chat.Call
 		for _, f := range slices.Sorted(maps.Keys(fix)) {
+			if t.Files[f] == "" {
+				cs = append(cs, call("write_file", "path", f, "content", fix[f]))
+				continue
+			}
 			cs = append(cs, call("edit_file", "path", f, "old_text", t.Files[f], "new_text", fix[f]))
 		}
 		return does(append(cs, call("run_tests"))...)
@@ -87,7 +91,7 @@ func TestPerfectModel(t *testing.T) {
 	t.Parallel()
 	c := play(t, fake(perfect))
 	got := c.Totals()
-	if got.Pass != 30 || got.Runs != 30 || got.Valid != got.Calls || got.Applied != got.Edits || got.Loops+got.Quit != 0 {
+	if got.Pass != 42 || got.Runs != 42 || got.Valid != got.Calls || got.Applied != got.Edits || got.Loops+got.Quit != 0 {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -271,7 +275,7 @@ func TestTools(t *testing.T) {
 }
 
 func TestFits(t *testing.T) {
-	for ctx, want := range map[int]int{0: 10, 4 << 10: 0, 8 << 10: 9, DefCtx: 10} {
+	for ctx, want := range map[int]int{0: 14, 4 << 10: 0, 8 << 10: 13, DefCtx: 14} {
 		n := 0
 		for _, task := range Tasks() {
 			if (Model{Ctx: ctx}).Fits(task) {

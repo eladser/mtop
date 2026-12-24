@@ -1,0 +1,155 @@
+a bug far from where it shows
+
+The CSV export has to list the orders as they came in, with their data untouched. It's right after a restart, but once people have used the other screens it comes out wrong. Find every cause and fix it. There's nothing wrong with export.js itself.
+-- export.js --
+const store = require('./store');
+
+function csv() {
+  return store.all().map((o) => [o.id, o.customer, o.total].join(',')).join('\n');
+}
+
+module.exports = { csv };
+-- store.js --
+const orders = [
+  { id: 101, customer: 'Ada', total: 40 },
+  { id: 102, customer: 'Lin', total: 95 },
+  { id: 103, customer: 'Sam', total: 15 },
+  { id: 104, customer: 'Mia', total: 70 },
+];
+
+function all() {
+  return orders;
+}
+
+function add(order) {
+  orders.push(order);
+}
+
+module.exports = { all, add };
+-- rank.js --
+function by(list, key) {
+  return list.sort((a, b) => b[key] - a[key]);
+}
+
+function top(list, key, n) {
+  return by(list, key).slice(0, n);
+}
+
+function bottom(list, key, n) {
+  return by(list, key).reverse().slice(0, n);
+}
+
+module.exports = { top, bottom };
+-- dashboard.js --
+const store = require('./store');
+const { top } = require('./rank');
+
+function summary() {
+  const best = top(store.all(), 'total', 2).map((o) => o.customer);
+  return store.all().length + ' orders, best: ' + best.join(', ');
+}
+
+module.exports = { summary };
+-- digest.js --
+const store = require('./store');
+const { bottom } = require('./rank');
+
+function smallest() {
+  return bottom(store.all(), 'total', 2).map((o) => o.id);
+}
+
+module.exports = { smallest };
+-- labels.js --
+const store = require('./store');
+
+function labels() {
+  return store.all().map((order) => {
+    order.customer = order.customer.toUpperCase();
+    return '#' + order.id + ' ' + order.customer;
+  });
+}
+
+module.exports = { labels };
+-- test --
+const store = require('./store');
+const { csv } = require('./export');
+const want = '101,Ada,40\n102,Lin,95\n103,Sam,15\n104,Mia,70';
+test('export after a restart', () => eq(csv(), want));
+test('dashboard', () => eq(require('./dashboard').summary(), '4 orders, best: Lin, Mia'));
+test('export after the dashboard', () => eq(csv(), want));
+test('digest', () => eq(require('./digest').smallest(), [103, 101]));
+test('export after the digest', () => eq(csv(), want));
+test('labels', () => eq(require('./labels').labels(), ['#101 ADA', '#102 LIN', '#103 SAM', '#104 MIA']));
+test('export after the labels', () => eq(csv(), want));
+test('a new order goes last', () => { store.add({ id: 105, customer: 'Bo', total: 99 }); eq(csv(), want + '\n105,Bo,99'); });
+test('and shows up elsewhere', () => eq(require('./dashboard').summary(), '5 orders, best: Bo, Lin'));
+-- fix/rank.js --
+function by(list, key) {
+  return [...list].sort((a, b) => b[key] - a[key]);
+}
+
+function top(list, key, n) {
+  return by(list, key).slice(0, n);
+}
+
+function bottom(list, key, n) {
+  return by(list, key).reverse().slice(0, n);
+}
+
+module.exports = { top, bottom };
+-- fix/labels.js --
+const store = require('./store');
+
+function labels() {
+  return store.all().map((order) => '#' + order.id + ' ' + order.customer.toUpperCase());
+}
+
+module.exports = { labels };
+-- fix2/store.js --
+const orders = [
+  { id: 101, customer: 'Ada', total: 40 },
+  { id: 102, customer: 'Lin', total: 95 },
+  { id: 103, customer: 'Sam', total: 15 },
+  { id: 104, customer: 'Mia', total: 70 },
+];
+
+function all() {
+  return orders.map((order) => ({ ...order }));
+}
+
+function add(order) {
+  orders.push(order);
+}
+
+module.exports = { all, add };
+-- wrong1/rank.js --
+function by(list, key) {
+  return [...list].sort((a, b) => b[key] - a[key]);
+}
+
+function top(list, key, n) {
+  return by(list, key).slice(0, n);
+}
+
+function bottom(list, key, n) {
+  return by(list, key).reverse().slice(0, n);
+}
+
+module.exports = { top, bottom };
+-- wrong2/store.js --
+const orders = [
+  { id: 101, customer: 'Ada', total: 40 },
+  { id: 102, customer: 'Lin', total: 95 },
+  { id: 103, customer: 'Sam', total: 15 },
+  { id: 104, customer: 'Mia', total: 70 },
+];
+
+function all() {
+  return orders.slice();
+}
+
+function add(order) {
+  orders.push(order);
+}
+
+module.exports = { all, add };

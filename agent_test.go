@@ -42,10 +42,10 @@ func TestPickTasks(t *testing.T) {
 			t.Errorf("%q: %q, %v", in, got, err)
 		}
 	}
-	if ts, err := pickTasks(all, ""); err != nil || len(ts) != 10 {
+	if ts, err := pickTasks(all, ""); err != nil || len(ts) != 14 {
 		t.Errorf("%d tasks, %v", len(ts), err)
 	}
-	for _, in := range []string{"11", "1,", "0"} {
+	for _, in := range []string{"15", "1,", "0"} {
 		if _, err := pickTasks(all, in); err == nil {
 			t.Errorf("%q: no error", in)
 		}

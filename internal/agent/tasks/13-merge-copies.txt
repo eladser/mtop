@@ -1,0 +1,163 @@
+merge copies that differ
+
+post.js, upload.js and tag.js each have their own copy of slug(). The copies look alike but aren't quite the same. Move the work they share into one function in a new file, slug.js, have all three use it, and leave no copy behind. postUrl(), fileName() and tagId() must return exactly what they return now, for any input.
+-- post.js --
+function slug(text) {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 30);
+}
+
+function postUrl(title) {
+  return '/posts/' + (slug(title) || 'untitled');
+}
+
+module.exports = { postUrl };
+-- upload.js --
+function slug(text) {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9.]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function fileName(name) {
+  return slug(name);
+}
+
+module.exports = { fileName };
+-- tag.js --
+function slug(text) {
+  return text
+    .slice(0, 30)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function tagId(label) {
+  return 'tag_' + slug(label);
+}
+
+module.exports = { tagId };
+-- test --
+const code = (f) => (files[f] || '').replace(/\/\*[^]*?\*\/|\/\/.*/g, '');
+const post = (s) => '/posts/' + (s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'untitled');
+const upload = (s) => s.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-+|-+$/g, '');
+const tag = (s) => 'tag_' + s.slice(0, 30).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+const inputs = ['Hello World', '  -- Hi! -- ', 'My Photo.Final.JPG', '.hidden file.', '???', '', 'snake_case_name',
+  'A long title that goes on and on for quite a while', 'Exactly twenty-nine letters x yz', '!!!! leading noise pushes the cut further along'];
+test('postUrl', () => inputs.forEach((s) => eq(require('./post').postUrl(s), post(s))));
+test('fileName', () => inputs.forEach((s) => eq(require('./upload').fileName(s), upload(s))));
+test('tagId', () => inputs.forEach((s) => eq(require('./tag').tagId(s), tag(s))));
+test('slug.js is used by all three', () => {
+  ok(files['slug.js'], 'there is no slug.js');
+  for (const f of ['post.js', 'upload.js', 'tag.js']) ok(/require\(\s*['"`]\.\/slug(\.js)?['"`]\s*\)/.test(code(f)), f + " doesn't use slug.js");
+});
+test('no copies left', () => {
+  for (const f of ['post.js', 'upload.js', 'tag.js']) ok(!code(f).includes('.toLowerCase('), f + ' still does the work itself');
+});
+-- fix/post.js --
+const { slug } = require('./slug');
+
+function postUrl(title) {
+  return '/posts/' + (slug(title).slice(0, 30) || 'untitled');
+}
+
+module.exports = { postUrl };
+-- fix/upload.js --
+const { slug } = require('./slug');
+
+function fileName(name) {
+  return slug(name, '-', '.');
+}
+
+module.exports = { fileName };
+-- fix/tag.js --
+const { slug } = require('./slug');
+
+function tagId(label) {
+  return 'tag_' + slug(label.slice(0, 30), '_');
+}
+
+module.exports = { tagId };
+-- fix/slug.js --
+function slug(text, sep = '-', keep = '') {
+  const trim = new RegExp('^' + sep + '+|' + sep + '+$', 'g');
+  return text
+    .toLowerCase()
+    .replace(new RegExp('[^a-z0-9' + keep + ']+', 'g'), sep)
+    .replace(trim, '');
+}
+
+module.exports = { slug };
+-- wrong1/post.js --
+const { slug } = require('./slug');
+
+function postUrl(title) {
+  return '/posts/' + (slug(title) || 'untitled');
+}
+
+module.exports = { postUrl };
+-- wrong1/upload.js --
+const { slug } = require('./slug');
+
+function fileName(name) {
+  return slug(name);
+}
+
+module.exports = { fileName };
+-- wrong1/tag.js --
+const { slug } = require('./slug');
+
+function tagId(label) {
+  return 'tag_' + slug(label);
+}
+
+module.exports = { tagId };
+-- wrong1/slug.js --
+function slug(text, sep = '-', keep = '') {
+  const trim = new RegExp('^' + sep + '+|' + sep + '+$', 'g');
+  return text
+    .toLowerCase()
+    .replace(new RegExp('[^a-z0-9' + keep + ']+', 'g'), sep)
+    .replace(trim, '');
+}
+
+module.exports = { slug };
+-- wrong2/post.js --
+const { slug } = require('./slug');
+
+function postUrl(title) {
+  return '/posts/' + (slug(title).slice(0, 30) || 'untitled');
+}
+
+module.exports = { postUrl };
+-- wrong2/upload.js --
+const { slug } = require('./slug');
+
+function fileName(name) {
+  return slug(name, '-', '.');
+}
+
+module.exports = { fileName };
+-- wrong2/tag.js --
+const { slug } = require('./slug');
+
+function tagId(label) {
+  return 'tag_' + slug(label, '_').slice(0, 30);
+}
+
+module.exports = { tagId };
+-- wrong2/slug.js --
+function slug(text, sep = '-', keep = '') {
+  const trim = new RegExp('^' + sep + '+|' + sep + '+$', 'g');
+  return text
+    .toLowerCase()
+    .replace(new RegExp('[^a-z0-9' + keep + ']+', 'g'), sep)
+    .replace(trim, '');
+}
+
+module.exports = { slug };
