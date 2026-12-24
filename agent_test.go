@@ -213,3 +213,22 @@ func TestLoadPicksContext(t *testing.T) {
 		})
 	}
 }
+
+// One missing model or an image that can't be written doesn't cost the
+// results of the others.
+func TestShowLast(t *testing.T) {
+	dir := t.TempDir()
+	c := agent.Card{Version: agent.Version, Time: time.Now(), Model: "m", Server: "ollama", Each: 1, Runs: []agent.Run{{Task: "01-bug", Pass: true, End: agent.Done}}}
+	if err := c.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	err := showLast(&b, dir, []string{"nope", "m"}, output{md: true})
+	if err == nil || !strings.Contains(err.Error(), "nothing saved for nope") || !strings.Contains(b.String(), "| m |") {
+		t.Errorf("%v\n%s", err, b.String())
+	}
+	b.Reset()
+	if err := showLast(&b, dir, []string{"m"}, output{json: true, svg: dir}); err == nil || !strings.Contains(b.String(), `"Model": "m"`) {
+		t.Errorf("%v\n%s", err, b.String())
+	}
+}

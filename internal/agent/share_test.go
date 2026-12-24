@@ -28,15 +28,15 @@ func TestMarkdown(t *testing.T) {
 	if s := Markdown([]Card{a, b}); !strings.Contains(s, "a|b: ollama 0.32.13, RTX 5090 32 GB, ctx 8k, 30% on CPU, 3 runs a task") {
 		t.Error(s)
 	}
-	b.Runs = b.Runs[:6]
-	if s := Markdown([]Card{b}); !strings.Contains(s, "2 of 14 tasks") || !strings.Contains(s, "| 0/3 | 0/3 | 0/6 |") {
+	b.Runs, b.Stopped, b.Quant = b.Runs[:6], true, "Q4\x1b[31m\nx"
+	if s := Markdown([]Card{b}); !strings.Contains(s, "stopped early, 2 of 14 tasks") || !strings.Contains(s, "| Q4[31mx |") || !strings.Contains(s, "| 0/3 | 0/3 | 0/6 |") {
 		t.Error(s)
 	}
 }
 
 func TestSVG(t *testing.T) {
 	c := scored(37, time.Now())
-	c.Model = `<x>&"y"`
+	c.Model, c.Quant, c.Server = `<x>&"y"`, "Q4\x1b[31m", "a\x00b"
 	s := SVG([]Card{c, scored(42, time.Now())}, Tasks())
 	d := xml.NewDecoder(strings.NewReader(s))
 	for {

@@ -24,16 +24,19 @@ func setups(cards []Card) []string {
 			parts = append(parts, fmt.Sprintf("%d%% on CPU", c.CPU))
 		}
 		parts = append(parts, count(c.Each, "run")+" a task")
+		if c.Stopped {
+			parts = append(parts, "stopped early")
+		}
 		if n, all := len(c.asked())-len(c.Skipped), len(Tasks()); n < all {
 			parts = append(parts, fmt.Sprintf("%d of %d tasks", n, all))
 		}
-		each = append(each, strings.Join(append(parts, fmt.Sprintf("task set %d", c.Version)), ", "))
+		each = append(each, printable(strings.Join(append(parts, fmt.Sprintf("task set %d", c.Version)), ", ")))
 	}
 	if len(slices.Compact(slices.Clone(each))) == 1 {
 		return each[:1]
 	}
 	for i, c := range cards {
-		each[i] = c.Model + ": " + each[i]
+		each[i] = printable(c.Model) + ": " + each[i]
 	}
 	return each
 }
@@ -58,7 +61,7 @@ func Markdown(cards []Card) string {
 	var b strings.Builder
 	row := func(cells ...string) {
 		for _, c := range cells {
-			b.WriteString("| " + strings.ReplaceAll(orDash(c), "|", `\|`) + " ")
+			b.WriteString("| " + strings.ReplaceAll(orDash(printable(c)), "|", `\|`) + " ")
 		}
 		b.WriteString("|\n")
 	}
@@ -100,7 +103,7 @@ func SVG(cards []Card, tasks []Task) string {
 	)
 	var b strings.Builder
 	text := func(x, y float64, size int, fill, anchor, s string) {
-		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" font-size="%d" fill="%s" text-anchor="%s">%s</text>`+"\n", x, y, size, fill, anchor, html.EscapeString(s))
+		fmt.Fprintf(&b, `<text x="%.1f" y="%.1f" font-size="%d" fill="%s" text-anchor="%s">%s</text>`+"\n", x, y, size, fill, anchor, html.EscapeString(printable(s)))
 	}
 	tasks = slices.DeleteFunc(slices.Clone(tasks), func(t Task) bool {
 		return !slices.ContainsFunc(cards, func(c Card) bool { return slices.Contains(c.asked(), t.ID) })

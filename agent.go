@@ -66,12 +66,18 @@ func runAgent(args []string) {
 		if fi, err := os.Stat(filepath.Dir(*svg)); err != nil || !fi.IsDir() {
 			fail(2, "no such folder: "+filepath.Dir(*svg))
 		}
+		if fi, err := os.Stat(*svg); err == nil && fi.IsDir() {
+			fail(2, *svg+" is a folder")
+		}
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		fail(1, "nowhere to save results:", err)
+	dir := ""
+	if home, err := os.UserHomeDir(); err == nil {
+		dir = filepath.Join(home, ".mtop", "agent")
+	} else if *last {
+		fail(1, "no saved results:", err)
+	} else {
+		fmt.Fprintln(os.Stderr, "results won't be saved:", err)
 	}
-	dir := filepath.Join(home, ".mtop", "agent")
 	out := output{json: *asJSON, md: *md, svg: *svg, keep: *keep}
 	if *last {
 		if err := showLast(os.Stdout, dir, models, out); err != nil {
@@ -115,7 +121,7 @@ func runAgent(args []string) {
 			if len(c.Runs) > 0 {
 				cards = append(cards, c)
 			}
-			if len(c.Runs) > 0 && c.Complete(tasks) {
+			if dir != "" && len(c.Runs) > 0 && c.Complete(tasks) {
 				if err := out.trim(c).Save(dir); err != nil {
 					bad = true
 					fmt.Fprintln(os.Stderr, "not saved:", err)
@@ -135,11 +141,11 @@ func runAgent(args []string) {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
 		}
 	}
-	if err := out.write(os.Stdout, cards); err != nil {
-		fail(1, err)
-	}
 	if !*asJSON && !*md && len(cards) > 1 {
 		fmt.Print(agent.Compare(cards, tasks))
+	}
+	if err := out.write(os.Stdout, cards); err != nil {
+		fail(1, err)
 	}
 	if bad {
 		os.Exit(1)
@@ -163,11 +169,6 @@ func (o output) trim(c agent.Card) agent.Card {
 }
 
 func (o output) write(w io.Writer, cards []agent.Card) error {
-	if o.svg != "" && len(cards) > 0 {
-		if err := os.WriteFile(o.svg, []byte(agent.SVG(cards, agent.Tasks())), 0o644); err != nil {
-			return err
-		}
-	}
 	switch {
 	case o.json:
 		cs := []agent.Card{}
@@ -182,19 +183,25 @@ func (o output) write(w io.Writer, cards []agent.Card) error {
 	case o.md && len(cards) > 0:
 		fmt.Fprint(w, agent.Markdown(cards))
 	}
+	// last, so that a file that can't be written costs nothing else
+	if o.svg != "" && len(cards) > 0 {
+		return os.WriteFile(o.svg, []byte(agent.SVG(cards, agent.Tasks())), 0o644)
+	}
 	return nil
 }
 
 // showLast works from the saved results alone.
 func showLast(w io.Writer, dir string, models []string, out output) error {
 	var cards []agent.Card
+	var missing []error
 	for _, name := range models {
 		saved, err := agent.Saved(dir, name)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "skipped:", err)
 		}
 		if len(saved) == 0 {
-			return fmt.Errorf("nothing saved for %s yet, test it with: mtop agent %s", name, name)
+			missing = append(missing, fmt.Errorf("nothing saved for %s yet, test it with: mtop agent %s", name, name))
+			continue
 		}
 		c := saved[len(saved)-1]
 		cards = append(cards, c)
@@ -209,7 +216,7 @@ func showLast(w io.Writer, dir string, models []string, out output) error {
 			fmt.Fprint(w, "  no earlier run of the same tasks to compare with\n\n")
 		}
 	}
-	return out.write(w, cards)
+	return errors.Join(append(missing, out.write(w, cards))...)
 }
 
 // testModel prints as it goes, so there's something to read during a run
@@ -217,7 +224,7 @@ func showLast(w io.Writer, dir string, models []string, out output) error {
 func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []agent.Task, runs, samples, ctxLen int, limit time.Duration, gpus readGPU) (agent.Card, error) {
 	cl := &chat.Client{Base: s.base, Ollama: s.ollama}
 	m := agent.Model{Name: name, Chat: cl.Chat, Timeout: limit}
-	c := agent.Card{Version: agent.Version, Time: time.Now(), Model: name, Server: s.name, Each: runs}
+	c := agent.Card{Version: agent.Version, Time: time.Now(), Model: name, Server: s.name, Each: runs, Timeout: limit}
 	if s.ollama {
 		// Ollama keeps it for minutes, in the way of the next model and in
 		// its memory figures. One that was already loaded is someone's.
@@ -258,7 +265,7 @@ func testModel(ctx context.Context, w io.Writer, s server, name string, tasks []
 			break
 		}
 	}
-	c.Usage = stop()
+	c.Usage, c.Stopped = stop(), err != nil
 	fmt.Fprint(w, c.Foot())
 	if err == nil {
 		c.Speeds, err = m.Speeds(ctx, samples)

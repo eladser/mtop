@@ -48,21 +48,25 @@ func TestWilson(t *testing.T) {
 }
 
 func TestHistory(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "agent")
+	dir := filepath.Join(t.TempDir(), "a[1]", "agent")
+	if cs, err := Saved(dir, "x"); err != nil || cs != nil {
+		t.Errorf("no folder yet: %v, %v", cs, err)
+	}
 	day := time.Date(2026, 12, 24, 5, 0, 0, 0, time.UTC)
 	first, quick, second := scored(21, day), scored(3, day.Add(time.Hour)), scored(37, day.Add(48*time.Hour))
 	quick.Runs, quick.Each = quick.Runs[:1], 1
 	stale := scored(42, day.Add(24*time.Hour))
 	stale.Version--
 	other := scored(42, day.Add(72*time.Hour))
-	other.Model = "../up/x:1"
+	other.Model = "../up/x:1" + strings.Repeat("long", 100)
+	first.Timeout, second.Timeout = 15*time.Minute, time.Minute
 	second.Server, second.Speeds[1].Decode = "ollama 0.33.0", 75
 	for _, c := range []Card{second, first, quick, stale, other} {
 		if err := c.Save(dir); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if fs, _ := filepath.Glob(filepath.Join(dir, "*.json")); len(fs) != 5 {
+	if fs, _ := os.ReadDir(dir); len(fs) != 5 {
 		t.Fatalf("saved %v", fs)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "bad.json"), []byte("{"), 0o600); err != nil {
@@ -85,6 +89,7 @@ func TestHistory(t *testing.T) {
 	for _, want := range []string{
 		"server            ollama 0.32.13 -> ollama 0.33.0",
 		"tasks             21/42 -> 37/42      better",
+		"time per run      15m0s -> 1m0s",
 		"loops             0/42 -> 0/42        no clear change",
 		"decode at 32k     60 tok/s -> 75 tok/s",
 	} {

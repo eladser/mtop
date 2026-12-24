@@ -23,23 +23,30 @@ func (c Card) Save(dir string) error {
 		}
 		return '_'
 	}, c.Model)
+	if r := []rune(name); len(r) > 100 { // a llama.cpp name can be a whole path
+		name = string(r[len(r)-100:])
+	}
 	b, err := json.Marshal(c)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, c.Time.UTC().Format("20060102-150405-")+name+".json"), b, 0o600)
+	return os.WriteFile(filepath.Join(dir, c.Time.UTC().Format("20060102-150405.000-")+name+".json"), b, 0o600)
 }
 
 // Saved is every card of a model in dir, oldest first. Files that can't be
 // read are left out and named in the error.
 func Saved(dir, model string) ([]Card, error) {
-	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
-	if err != nil {
+	files, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 	var out []Card
 	var errs []error
-	for _, f := range files {
+	for _, e := range files {
+		if filepath.Ext(e.Name()) != ".json" {
+			continue
+		}
+		f := filepath.Join(dir, e.Name())
 		var c Card
 		b, err := os.ReadFile(f)
 		if err == nil {
@@ -103,6 +110,7 @@ func Change(old, now Card) string {
 		{"quant", old.Quant, now.Quant},
 		{"model file", short(old.Digest, 13), short(now.Digest, 13)},
 		{"context", kTok(old.Ctx), kTok(now.Ctx)},
+		{"time per run", old.Timeout.String(), now.Timeout.String()},
 		{"on CPU", fmt.Sprintf("%d%%", old.CPU), fmt.Sprintf("%d%%", now.CPU)},
 	} {
 		if x[1] != x[2] {
