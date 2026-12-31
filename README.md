@@ -118,7 +118,7 @@ Results are saved in `~/.mtop/agent`. After a new quant, driver or Ollama versio
 
 ![mtop agent's results for two models](docs/img/agent.svg)
 
-Results for seven models on an RTX 5090 are in [docs/agent-results.md](docs/agent-results.md), and you can add your own card there.
+Results for eleven models on an RTX 5090 are in [docs/agent-results.md](docs/agent-results.md), and you can add your own card there.
 
 The jobs are JavaScript, and mtop runs the code itself in a sandbox with no disk or network. They're in [internal/agent/tasks](internal/agent/tasks) if you want to see what's asked. It's a test of small edits with tools: 14 jobs can tell a model that works from one that doesn't, and can't rank two good ones.
 
