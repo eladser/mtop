@@ -179,6 +179,9 @@ Ollama said it'd unload a model by a certain time and didn't. Press `u`, or set 
 **A model row says `cpu 38%`.**
 38% of that model didn't fit in VRAM and runs from system RAM, which is why it's slow. Free some VRAM, pick a smaller quant, or lower `num_ctx`. For Ollama models the `↳` line says how far: `38% of model on CPU · fits at ctx 16k` means reload it with `num_ctx` 16384 (or `OLLAMA_CONTEXT_LENGTH`) and it's all on the GPU. `GPU too full` means no context is small enough, the weights themselves don't fit next to what else is loaded. `cpu` in the VRAM column means it's all on CPU. Ollama and Lemonade report this; llama.cpp and LM Studio don't expose their offload split, so their rows never show it.
 
+**VRAM is `—` and the line below says `VRAM needs Ollama 0.41`.**
+The model comes with a separate draft model, like `gemma4` does, and Ollama 0.40 and older report the draft's size instead of the model's. They also call it all on GPU when it isn't. Update Ollama and the number and the CPU warning are back.
+
 **There's a `↳` line under the models table.**
 That's mtop's guess at why the selected model is slow: `38% of model on CPU`, `context 94% full`, `prompt cut to fit context`, `3 requests queued`. Other models with a reason get a `!`. Queueing only shows for llama.cpp, vLLM and SGLang, since ollama doesn't say how many requests it's holding. A `hw thermal slowdown` or `hw power brake` line in the GPU pane means the card is throttling itself (NVIDIA only).
 

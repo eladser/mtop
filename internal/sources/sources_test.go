@@ -1,6 +1,8 @@
 package sources
 
 import (
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -901,6 +903,42 @@ func TestScanFitForLocalOllama(t *testing.T) {
 	New([]*ollama.Client{ollama.New(srv.URL)}, "", "", "", "", "", "").Scan()
 	if shows != 2 {
 		t.Fatalf("%d /api/show calls, want one per scanner", shows)
+	}
+}
+
+// gemma4:12b on Ollama 0.40.26 with num_gpu 20: over half of it on CPU, and
+// /api/ps counts little more than its draft model, 1010 MiB, all on GPU.
+func TestScanOllamaDraft(t *testing.T) {
+	const wrong = 1010 << 20
+	for _, tt := range []struct {
+		name, version, modelfile, runner string
+		vram                             int64
+	}{
+		{"draft, before the fix", "0.40.26", "# Modelfile\nFROM /b/sha256-bb\nDRAFT /b/sha256-70\n", "llamacpp", 0},
+		{"draft, fixed", "0.41.0", "FROM /b/sha256-bb\nDRAFT /b/sha256-70\n", "llamacpp", wrong},
+		{"draft, fixed in the rc", "0.41.0-rc1", "FROM /b/sha256-bb\nDRAFT /b/sha256-70\n", "llamacpp", wrong},
+		{"draft, built from source", "0.0.0", "FROM /b/sha256-bb\nDRAFT /b/sha256-70\n", "llamacpp", wrong},
+		{"no draft", "0.40.26", "FROM /b/sha256-bb\nPARAMETER draft_num_predict 4\n", "llamacpp", wrong},
+		{"the word in a system prompt", "0.40.26", "FROM /b/sha256-bb\nSYSTEM \"\"\"Write a\nDRAFT first\"\"\"\n", "llamacpp", wrong},
+		{"mlx counts for itself", "0.40.26", "FROM /b/sha256-bb\nDRAFT /b/sha256-70\n", "mlx", wrong},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/ps":
+					fmt.Fprintf(w, `{"models":[{"name":"gemma4:12b","digest":"d","size":%d,"size_vram":%d,"context_length":32768,"runner":%q,"details":{}}]}`, wrong, wrong, tt.runner)
+				case "/api/show":
+					json.NewEncoder(w).Encode(map[string]any{"modelfile": tt.modelfile})
+				case "/api/version":
+					fmt.Fprintf(w, `{"version":%q}`, tt.version)
+				}
+			}))
+			defer srv.Close()
+			rows, _, _ := New([]*ollama.Client{ollama.New(srv.URL)}, "", "", "", "", "", "").Scan()
+			if len(rows) != 1 || rows[0].VRAM != tt.vram || rows[0].CPU != 0 {
+				t.Fatalf("want vram %d: %+v", tt.vram, rows)
+			}
+		})
 	}
 }
 

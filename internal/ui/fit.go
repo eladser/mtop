@@ -39,7 +39,10 @@ func fit(r sources.Row, free int64, ok bool) int {
 	if r.KV <= 0 || r.Ctx <= 0 || r.Mem <= 0 || !ok {
 		return 0
 	}
-	n := int64(r.Ctx) + (free-max(r.Mem-r.VRAM, 0))/r.KV
+	if r.VRAM > 0 || r.CPU > 0 {
+		free -= max(r.Mem-r.VRAM, 0)
+	}
+	n := int64(r.Ctx) + free/r.KV
 	if r.CtxMax > 0 {
 		n = min(n, int64(r.CtxMax))
 	}
@@ -74,6 +77,9 @@ func (a *App) fitLine(lineW int) string {
 	}
 	r := a.rows[a.sel]
 	s := "ctx " + kTok(r.Ctx) + " · "
+	if r.VRAM == 0 && r.CPU == 0 { // Ollama left the main model out
+		s += "VRAM needs Ollama 0.41 · "
+	}
 	switch {
 	case r.CPU > 0: // a sliver on CPU, under the verdict's 10%
 		s += strings.TrimPrefix(a.cpuFit(), " · ")

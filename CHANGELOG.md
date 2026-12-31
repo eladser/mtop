@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Models with a separate draft model, `gemma4` for example, showed the wrong VRAM on Ollama 0.40 and older: 1.4 GB for a `gemma4:12b` that takes 9.6 GB, and no warning when part of it ran on CPU. Those versions report the draft's size instead of the model's, so mtop now shows `—` and says `VRAM needs Ollama 0.41`, which reports it right.
+
 ## 1.9.0 (2026-12-24)
 
 ### Added
