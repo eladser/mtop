@@ -21,7 +21,7 @@ type Row struct {
 	Name    string
 	Size    string
 	Quant   string
-	VRAM    int64
+	VRAM    int64 // 0 if unknown, or all on CPU when CPU is 100
 	CPU     int   // percent of the model sitting in system RAM instead of VRAM, 0 if unknown
 	Ctx     int   // context length, 0 if unknown
 	CtxMax  int   // trained context length, 0 if unknown
@@ -85,21 +85,27 @@ func (s *Scanner) Scan() (rows []Row, alive []string, ollErr error) {
 		}
 		for _, m := range models {
 			m := m
-			cpu := 0
+			cpu, vram := 0, m.SizeVRAM
 			if m.Size > 0 {
 				cpu = int((m.Size - m.SizeVRAM) * 100 / m.Size)
 			}
-			// mlx models' metadata comes from config.json, not a gguf; a remote
-			// box's model isn't on the GPU mtop reads
+			// mlx models' metadata comes from config.json, not a gguf
 			var sh ollama.Shape
-			if m.Runner != "mlx" && Local(HostPort(oll.Host())) {
+			if m.Runner != "mlx" {
 				sh = oll.Shape(m.Name, m.Digest)
+			}
+			if sh.Draft && !oll.CountsDraft() {
+				cpu, vram = 0, 0
+			}
+			// a remote box's model isn't on the GPU mtop reads
+			if !Local(HostPort(oll.Host())) {
+				sh = ollama.Shape{}
 			}
 			rows = append(rows, Row{
 				Name:    m.Name,
 				Size:    m.Details.ParameterSize,
 				Quant:   m.Details.QuantizationLevel,
-				VRAM:    m.SizeVRAM,
+				VRAM:    vram,
 				CPU:     cpu,
 				Ctx:     m.ContextLength,
 				CtxMax:  sh.Max,

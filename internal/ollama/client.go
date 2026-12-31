@@ -60,6 +60,21 @@ func (c *Client) Loaded() ([]Model, error) {
 	return r.Models, nil
 }
 
+// CountsDraft reports whether /api/ps gets the size right for a model with
+// a separate draft model. Before 0.41 the draft's size replaced the main
+// model's, and it always read as all on GPU (ollama#20886).
+func (c *Client) CountsDraft() bool {
+	var r struct {
+		Version string `json:"version"`
+	}
+	if c.get("/api/version", &r) != nil {
+		return false
+	}
+	var major, minor int
+	fmt.Sscanf(r.Version, "%d.%d", &major, &minor)
+	return major > 0 || minor >= 41 || minor == 0 // 0.0.0 is a build from source
+}
+
 // OnDisk returns how many models are pulled locally.
 func (c *Client) OnDisk() (int, error) {
 	var r listResponse

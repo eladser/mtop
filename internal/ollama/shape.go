@@ -1,6 +1,9 @@
 package ollama
 
-import "time"
+import (
+	"regexp"
+	"time"
+)
 
 // Shape is what a model's KV cache costs per token of context, read from
 // the GGUF metadata /api/show returns. KV is 0 when the metadata doesn't
@@ -8,7 +11,11 @@ import "time"
 type Shape struct {
 	KV  int64 // bytes per token for one sequence, f16 cache
 	Max int   // trained context length, 0 if unknown
+
+	Draft bool // comes with a separate draft model
 }
+
+var draftLine = regexp.MustCompile(`(?m)^DRAFT .*sha256-`)
 
 // showRetry is how long a failed /api/show waits before the next try, so
 // a model it keeps failing on doesn't hold up every poll by the timeout.
@@ -27,13 +34,15 @@ func (c *Client) Shape(name, digest string) Shape {
 		c.shapes, c.showFailed = map[string]Shape{}, map[string]time.Time{}
 	}
 	var r struct {
-		Info map[string]any `json:"model_info"`
+		Info      map[string]any `json:"model_info"`
+		Modelfile string         `json:"modelfile"`
 	}
 	if err := c.post("/api/show", map[string]string{"model": name}, &r); err != nil {
 		c.showFailed[key] = time.Now()
 		return Shape{}
 	}
 	s := shapeOf(r.Info)
+	s.Draft = draftLine.MatchString(r.Modelfile)
 	c.shapes[key] = s
 	return s
 }
