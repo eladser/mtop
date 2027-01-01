@@ -30,6 +30,8 @@ type Request struct {
 	Ctx        int           // model's context length, 0 if unknown
 	Overflow   bool          // server rejected the request as over context
 	Cut        bool          `json:",omitempty"` // server cut the prompt in half to fit
+	Reread     int           `json:",omitempty"` // prompt tokens read again although the server had seen them
+	Why        string        `json:",omitempty"` // and what made it
 }
 
 // CtxPercent is how much of the model's context window the prompt used,
@@ -117,6 +119,7 @@ type Store struct {
 	onAdd   func(Request)
 	agents  map[string]*Agent // per model, since start
 	flights map[uint64]*Live
+	shapes  map[string][]shape // recent prompts per model, oldest first
 	nextID  uint64
 	now     func() time.Time // test hook, nil means time.Now
 }
@@ -215,6 +218,7 @@ func (s *Store) SetGPU(g []GPUSample) {
 // report cpu offload.
 func (s *Store) SetModels(m []ModelInfo) {
 	s.mu.Lock()
+	s.forget(m)
 	s.models = m
 	s.mu.Unlock()
 }

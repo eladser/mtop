@@ -125,7 +125,7 @@ func (a *App) judge() {
 				ctx = a.rows[i].Ctx // client sent an alias or no :latest, the store lookup missed
 			}
 			cut := r.Cut || a.rows[i].Ollama && proxy.HalfCut(ctx, r.PromptTk)
-			ms[i].Reqs = append(ms[i].Reqs, verdict.Req{When: r.When, Ctx: ctx, PromptTk: r.PromptTk, Overflow: r.Overflow, Cut: cut})
+			ms[i].Reqs = append(ms[i].Reqs, verdict.Req{When: r.When, Ctx: ctx, PromptTk: r.PromptTk, Overflow: r.Overflow, Cut: cut, Reread: r.Reread, Why: r.Why})
 		}
 	}
 	for _, f := range a.store.Flights() {
