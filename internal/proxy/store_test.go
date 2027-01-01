@@ -97,3 +97,31 @@ func TestSpeedOfOneToken(t *testing.T) {
 		}
 	}
 }
+
+// sizes ollama 0.40.26 reported for prompts far over the context
+func TestHalfCut(t *testing.T) {
+	for _, tt := range []struct {
+		ctx, prompt int
+		want        bool
+	}{
+		{4096, 2050, true}, {4097, 2051, true}, {5000, 2502, true}, {16384, 8194, true},
+		{4096, 2051, true}, // with a BOS token
+		{4096, 2049, false}, {4096, 2052, false}, {4096, 4091, false}, {0, 2, false}, {0, 0, false},
+	} {
+		if got := HalfCut(tt.ctx, tt.prompt); got != tt.want {
+			t.Errorf("HalfCut(%d, %d) = %v", tt.ctx, tt.prompt, got)
+		}
+	}
+
+	s := NewStore(4)
+	s.SetModels([]ModelInfo{{Name: "a", Ctx: 4096, Ollama: true}, {Name: "b", Ctx: 4096}})
+	s.Add(Request{Model: "a", PromptTk: 2050, Ctx: 4096})
+	s.Add(Request{Model: "b", PromptTk: 2050, Ctx: 4096})
+	rs := s.Recent(2)
+	if rs[0].Overflowed() || !rs[1].Overflowed() {
+		t.Errorf("only ollama cuts: %+v", rs)
+	}
+	if want := `mtop_ctx_overflow_total{model="a"} 1`; !strings.Contains(s.PromText(), want) {
+		t.Errorf("no %s", want)
+	}
+}

@@ -8,6 +8,7 @@
 - `mtop_tokens_cached_total` per model in `/metrics`, for models whose server reports it.
 
 ### Fixed
+- No warning when Ollama cut a prompt in half. A long chat loses its oldest messages and ends up near 100% of the context, which mtop already flagged. When that isn't enough, because the system prompt and tools alone are too big, Ollama keeps half the context and drops the rest: 2,050 tokens of a 4k context, whatever was sent. mtop read that as half empty. Those requests now say `ctx over, cut`. Claude Code sends 12,000 tokens before the first question, so on a 4k context it hit this every time.
 - Models with a separate draft model, `gemma4` for example, showed the wrong VRAM on Ollama 0.40 and older: 1.4 GB for a `gemma4:12b` that takes 9.6 GB, and no warning when part of it ran on CPU. Those versions report the draft's size instead of the model's, so mtop now shows `—` and says `VRAM needs Ollama 0.41`, which reports it right.
 
 ## 1.9.0 (2026-12-24)

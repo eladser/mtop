@@ -194,7 +194,7 @@ mtop works it out from the KV cache each token of context costs (layer and head 
 A llama.cpp router started with `--models-memory-margin` gets the same line for each loaded model. The router measures every model's memory at two context sizes, and the difference is what a token of context costs, read straight from llama.cpp instead of worked out. Without that flag, and on single-model llama.cpp, LM Studio and vLLM, there's nothing to read, so no fit.
 
 **A request says `ctx 97%`.**
-The prompt filled 97% of the model's context window. Ollama quietly drops the oldest part of a prompt that doesn't fit, so from 90% up the model has probably lost the start of the conversation. `ctx over, rejected` means the server refused it outright. Raise the context size or send less.
+The prompt filled 97% of the model's context window. Ollama quietly drops the oldest part of a prompt that doesn't fit, so from 90% up the model has probably lost the start of the conversation. `ctx over, cut` means even that wasn't enough and Ollama cut the prompt to half the context, which breaks most agents. `ctx over, rejected` means the server refused it outright. Raise the context size or send less.
 
 **llama.cpp shows up thinner than ollama.**
 Start it with `--metrics` for running and queued requests, the share of draft tokens accepted when you run a draft model (`-md`), and kv-cache use on builds that still report it. Without that flag it only hands out the model name.

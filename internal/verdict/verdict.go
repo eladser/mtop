@@ -45,6 +45,7 @@ type Req struct {
 	Ctx      int // the model's context length when it ran, 0 if unknown
 	PromptTk int
 	Overflow bool // the server rejected it as over context
+	Cut      bool // the server cut it to well under the context
 }
 
 func (r Req) pct() int {
@@ -130,7 +131,7 @@ func (t *Tracker) eval(now, cut time.Time, s *state, m Model) (Verdict, bool) {
 		if age < failWindow {
 			if r.Overflow {
 				full = r
-			} else if r.PromptTk >= r.Ctx {
+			} else if r.Cut || r.PromptTk >= r.Ctx {
 				trunc = r
 			}
 		}

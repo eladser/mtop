@@ -28,6 +28,7 @@ func TestRules(t *testing.T) {
 		{name: "overflow too old", m: Model{Reqs: []Req{{When: ago(5*time.Minute + time.Second), Ctx: 4096, Overflow: true}}}},
 		{name: "overflow before session", start: t0.Add(-time.Minute), m: Model{Reqs: []Req{{When: ago(2 * time.Minute), Ctx: 4096, Overflow: true}}}},
 		{name: "cut at ctx", m: Model{Reqs: []Req{{When: ago(time.Minute), Ctx: 4096, PromptTk: 4096}}}, want: "prompt cut to fit context", kind: CtxCut},
+		{name: "cut in half", m: Model{Reqs: []Req{{When: ago(time.Minute), Ctx: 4096, PromptTk: 2050, Cut: true}}}, want: "prompt cut to fit context", kind: CtxCut},
 		{name: "cut over ctx", m: Model{Reqs: []Req{{When: ago(time.Minute), Ctx: 4096, PromptTk: 5000}}}, want: "prompt cut to fit context", kind: CtxCut},
 		{name: "cut ctx unknown", m: Model{Reqs: []Req{{When: ago(time.Minute), PromptTk: 5000}}}},
 		{name: "full beats cut", m: Model{Reqs: []Req{{When: ago(time.Minute), Ctx: 100, PromptTk: 200}, {When: ago(time.Minute), Ctx: 100, Overflow: true}}}, want: "rejected: context full", kind: CtxFull},
