@@ -5,7 +5,8 @@
 # loops every 40s and the cues below are tuned to it: live rows and the cpu
 # verdict on qwen3:8b from the start, the agent going in circles on
 # llama3.1:8b from ~10s to ~13s, the thermal throttle line from ~20s, the
-# queue verdict on the llama.cpp row from ~32s. The window has to be at
+# re-read verdict on the llama.cpp row from ~22s to ~26s and its queue verdict
+# from ~32s. The window has to be at
 # least 100x30; Height 720 is about 31 rows at FontSize 18.
 #
 # vhs writes demo-raw.gif, this crops the empty bottom rows and shrinks it:
@@ -43,8 +44,8 @@ Sleep 6.5s
 Type "j"
 Sleep 6.5s
 
-# thermal throttle line is up by now (3-poll debounce); the queue verdict
-# on the llama.cpp row needs ~32s into the loop
+# thermal throttle line is up by now (3-poll debounce); the llama.cpp row
+# gets the re-read verdict right away and the queue verdict at ~32s
 Type "j"
 Sleep 14.5s
 Type "q"

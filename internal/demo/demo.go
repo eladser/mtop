@@ -47,6 +47,8 @@ type req struct {
 	at, ttft     time.Duration
 	rate         float64 // tok/s once decoding
 	toks, prompt int
+	cached       int  // 0 when the server doesn't say
+	reread       bool // its system prompt changed, so the cache was no use
 	sags         bool // slows down while the GPU is throttling
 	text         [3]string
 	turn         *proxy.Turn // set when an agent sent it
@@ -74,6 +76,10 @@ var script = []req{
 		text: [3]string{"Explain how a B-tree stays balanced when you insert a key into a full node.", "", "A full node splits around its median key: the median moves up into the parent and the two halves become siblings. If the parent was full too, the split repeats upward, and the tree only grows taller when the root itself splits."}},
 	{model: "qwen3:0.6b", path: ollamaChat, at: 21 * time.Second, ttft: 150 * time.Millisecond, rate: 95, toks: 50, prompt: 55,
 		text: [3]string{"Translate to French: the build is green again.", "", "Le build est de nouveau au vert."}},
+	// a clock in the system prompt: the minute changes and 12k tokens are read again
+	repoStep(12*time.Second, 600*time.Millisecond, 11800, 11240, "grep(\"retryLimit\")"),
+	repoStep(14500*time.Millisecond, 6200*time.Millisecond, 12100, 96, "read_file(\"src/queue.ts\")"),
+	repoStep(24*time.Second, 600*time.Millisecond, 12400, 12060, "edit_file(\"src/queue.ts\", ...)"),
 	// four on two slots: the last two wait for a slot, hence the long ttft
 	{model: llamaModel, path: openaiChat, at: 28 * time.Second, ttft: 500 * time.Millisecond, rate: 40, toks: 260, prompt: 900,
 		text: [3]string{"Draft release notes for a patch that fixes a crash on empty config files.", "Short notes, one bullet per change, no marketing.", "- Fixed a crash when the config file exists but is empty.\n- An empty file now behaves like a missing one."}},
@@ -86,8 +92,13 @@ var script = []req{
 }
 
 func agentStep(at time.Duration, toks int, t proxy.Turn, reply string) req {
-	return req{model: "llama3.1:8b", path: ollamaChat, at: at, ttft: 250 * time.Millisecond, rate: 62, toks: toks, prompt: 1450, turn: &t,
+	return req{model: "llama3.1:8b", path: ollamaChat, at: at, ttft: 250 * time.Millisecond, rate: 62, toks: toks, prompt: 1450, cached: 1380, turn: &t,
 		text: [3]string{"The total in cart.js ignores the quantity of each item. Fix it.", "", reply}}
+}
+
+func repoStep(at, ttft time.Duration, prompt, cached int, reply string) req {
+	return req{model: llamaModel, path: openaiChat, at: at, ttft: ttft, rate: 40, toks: 50, prompt: prompt, cached: cached, reread: cached < 1000, turn: &proxy.Turn{Calls: 1},
+		text: [3]string{"Jobs are retried forever when the queue restarts. Find out why and fix it.", "", reply}}
 }
 
 var ends = func() []time.Duration {
@@ -345,11 +356,18 @@ func finished(r req, end time.Duration, base time.Time) proxy.Request {
 			ctx = m.Ctx
 		}
 	}
-	return proxy.Request{
+	q := proxy.Request{
 		When: base.Add(end), Path: r.path, Model: r.model,
 		PromptTk: r.prompt, OutTk: r.toks,
 		TokSec: float64(r.toks) / (end - r.decodeStart()).Seconds(),
 		Total:  end - r.at, PromptEval: r.ttft, TTFT: r.ttft, Ctx: ctx,
 		Prompt: r.text[0], Thinking: r.text[1], Completion: r.text[2],
 	}
+	if r.cached > 0 {
+		q.Cached = &r.cached
+	}
+	if r.reread {
+		q.Reread, q.Why = r.prompt-r.cached, proxy.SystemChanged
+	}
+	return q
 }

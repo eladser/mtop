@@ -50,6 +50,12 @@ func (a *App) verdictLine(lineW int) string {
 	if v.Kind == verdict.CPU {
 		t += a.cpuFit()
 	}
+	// the cause comes last and is the part worth keeping
+	if v.Kind == verdict.Reread && len(t) > lineW-4 {
+		if t = strings.Replace(t, " tokens", "", 1); len(t) > lineW-4 {
+			_, t, _ = strings.Cut(t, ": ")
+		}
+	}
 	return "  ↳ " + trunc(t, lineW-4)
 }
 
