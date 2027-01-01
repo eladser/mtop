@@ -314,6 +314,7 @@ type chunk struct {
 		Thinking string `json:"thinking"` // /api/chat, reasoning models
 	} `json:"message"` // /api/chat
 	PromptEvalCount    int   `json:"prompt_eval_count"`
+	PromptEvalCached   *int  `json:"prompt_eval_cached_count"` // part of prompt_eval_count
 	EvalCount          int   `json:"eval_count"`
 	LoadDuration       int64 `json:"load_duration"`
 	PromptEvalDuration int64 `json:"prompt_eval_duration"`
@@ -354,7 +355,7 @@ type tap struct {
 
 type oaiTimings struct {
 	PromptN            int     `json:"prompt_n"`
-	CacheN             int     `json:"cache_n"` // reused from context shifting; not part of prompt_n
+	CacheN             *int    `json:"cache_n"` // reused from the cache; not part of prompt_n
 	PredictedN         int     `json:"predicted_n"`
 	PredictedPerSecond float64 `json:"predicted_per_second"`
 }
@@ -473,6 +474,7 @@ func (t *tap) record(line []byte) {
 		Path:       t.path,
 		Model:      c.Model,
 		PromptTk:   c.PromptEvalCount,
+		Cached:     c.PromptEvalCached,
 		OutTk:      c.EvalCount,
 		Ctx:        t.store.CtxFor(c.Model),
 		Total:      time.Duration(c.TotalDuration),
@@ -510,6 +512,9 @@ func (t *tap) recordOpenAI(line []byte) {
 		Usage *struct {
 			PromptTokens     int `json:"prompt_tokens"`
 			CompletionTokens int `json:"completion_tokens"`
+			Details          struct {
+				Cached *int `json:"cached_tokens"`
+			} `json:"prompt_tokens_details"`
 		} `json:"usage"`
 		Timings *oaiTimings `json:"timings"`
 		Choices []struct {
@@ -561,9 +566,13 @@ func (t *tap) recordOpenAI(line []byte) {
 		Path:     t.path,
 		Model:    c.Model,
 		PromptTk: c.Usage.PromptTokens,
+		Cached:   c.Usage.Details.Cached,
 		OutTk:    c.Usage.CompletionTokens,
 		Ctx:      t.store.CtxFor(c.Model),
 		Total:    wall,
+	}
+	if r.Cached == nil && t.oTimings != nil {
+		r.Cached = t.oTimings.CacheN
 	}
 	if tm := c.Timings; tm != nil && tm.PredictedPerSecond > 0 {
 		r.TokSec = tm.PredictedPerSecond
@@ -594,7 +603,10 @@ func (t *tap) finishOpenAI() {
 	case t.oTimings != nil && t.oTimings.PredictedN > 0:
 		// prompt_n is the freshly-processed part; cache_n is what the
 		// server already had cached from earlier in the conversation
-		r.PromptTk = t.oTimings.PromptN + t.oTimings.CacheN
+		r.PromptTk = t.oTimings.PromptN
+		if r.Cached = t.oTimings.CacheN; r.Cached != nil {
+			r.PromptTk += *r.Cached
+		}
 		r.OutTk = t.oTimings.PredictedN
 		r.TokSec = t.oTimings.PredictedPerSecond
 	case t.oDeltas > 0:
@@ -623,6 +635,9 @@ func (t *tap) recordResponses(line []byte) {
 	type usage struct {
 		InputTokens  int `json:"input_tokens"`
 		OutputTokens int `json:"output_tokens"`
+		Details      struct {
+			Cached *int `json:"cached_tokens"`
+		} `json:"input_tokens_details"`
 	}
 	// output items: "message" carries the answer in content[].text,
 	// "reasoning" carries the thinking in summary[].text (what most keys
@@ -680,6 +695,7 @@ func (t *tap) recordResponses(line []byte) {
 		Path:     t.path,
 		Model:    model,
 		PromptTk: u.InputTokens,
+		Cached:   u.Details.Cached,
 		OutTk:    u.OutputTokens,
 		Ctx:      t.store.CtxFor(model),
 		Total:    wall,

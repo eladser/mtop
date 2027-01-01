@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+- How much of each prompt came from the server's cache. Requests with a prompt of 1,000 tokens or more show `cached 95%`, the per-model view (`c`) has the share over all requests, and the inspector has the token count. Read from Ollama (`prompt_eval_cached_count`), OpenAI-style chat and `/v1/responses` (`cached_tokens`) and llama.cpp's timings (`cache_n`). A server that doesn't report it shows nothing.
+- `mtop_tokens_cached_total` per model in `/metrics`, for models whose server reports it.
+
 ### Fixed
 - Models with a separate draft model, `gemma4` for example, showed the wrong VRAM on Ollama 0.40 and older: 1.4 GB for a `gemma4:12b` that takes 9.6 GB, and no warning when part of it ran on CPU. Those versions report the draft's size instead of the model's, so mtop now shows `—` and says `VRAM needs Ollama 0.41`, which reports it right.
 

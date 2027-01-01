@@ -633,6 +633,15 @@ func ctxMarker(r proxy.Request) string {
 	return ""
 }
 
+// cacheMarker says how much of a prompt the server already had. Under 1k
+// tokens reading it all again takes no time, so a low share means nothing.
+func cacheMarker(r proxy.Request) string {
+	if p := r.CachedPercent(); p >= 0 && r.PromptTk >= 1000 {
+		return fmt.Sprintf("cached %d%%", p)
+	}
+	return ""
+}
+
 func (a *App) gpuPane() string {
 	var b strings.Builder
 	b.WriteString(titleSt.Render("GPU") + a.demoTitle())
@@ -729,11 +738,15 @@ func (a *App) requestsPane() string {
 		b.WriteString("\n" + l)
 	}
 	for _, r := range reqs {
-		b.WriteString(fmt.Sprintf("\n%-9s %-26s %10.1f %6d %8d  %s",
-			r.When.Format("15:04:05"), trunc(clean(r.Model), 26), r.TokSec, r.OutTk, r.PromptTk, r.Total.Round(10*time.Millisecond)))
+		line := fmt.Sprintf("%-9s %-26s %10.1f %6d %8d  %s",
+			r.When.Format("15:04:05"), trunc(clean(r.Model), 26), r.TokSec, r.OutTk, r.PromptTk, r.Total.Round(10*time.Millisecond))
 		if m := ctxMarker(r); m != "" {
-			b.WriteString("  " + warnSt.Render(m))
+			line += "  " + warnSt.Render(m)
 		}
+		if m := cacheMarker(r); m != "" && lipgloss.Width(line)+2+len(m) <= a.w-6 {
+			line += "  " + dimSt.Render(m)
+		}
+		b.WriteString("\n" + line)
 	}
 	return b.String()
 }
@@ -746,10 +759,23 @@ func (a *App) byModelPane() string {
 		b.WriteString("\n" + dimSt.Render("no traffic yet"))
 		return b.String()
 	}
-	b.WriteString("\n" + dimSt.Render(fmt.Sprintf("%-26s %6s %10s %9s %9s %10s", "MODEL", "REQS", "AVG TOK/S", "P50", "P95", "TOKENS OUT")))
+	head := fmt.Sprintf("%-26s %6s %10s %9s %9s %10s", "MODEL", "REQS", "AVG TOK/S", "P50", "P95", "TOKENS OUT")
+	wide := a.w-6 >= len(head)+8
+	if wide {
+		head += "  CACHED"
+	}
+	b.WriteString("\n" + dimSt.Render(head))
 	for _, m := range stats {
 		b.WriteString(fmt.Sprintf("\n%-26s %6d %10.1f %9.1f %9.1f %10d",
 			trunc(clean(m.Model), 26), m.Count, m.AvgTok, m.P50, m.P95, m.OutTk))
+		if !wide {
+			continue
+		}
+		c := "—"
+		if m.Cached >= 0 {
+			c = fmt.Sprintf("%d%%", m.Cached)
+		}
+		b.WriteString(fmt.Sprintf("  %6s", c))
 	}
 	return b.String()
 }
@@ -809,6 +835,9 @@ func (a *App) inspectorPane() string {
 		r.Load.Round(time.Millisecond), r.PromptEval.Round(time.Millisecond), r.PromptTk, r.OutTk, r.TokSec)))
 	if r.TTFT > 0 {
 		b.WriteString(dimSt.Render(" · ttft " + r.TTFT.Round(time.Millisecond).String()))
+	}
+	if r.Cached != nil {
+		b.WriteString(dimSt.Render(fmt.Sprintf(" · %d cached", *r.Cached)))
 	}
 
 	switch {
