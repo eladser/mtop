@@ -44,11 +44,13 @@ base_url = "http://127.0.0.1:4321/v1"   # openai-style clients
 ANTHROPIC_BASE_URL=http://127.0.0.1:4321  # claude code
 ```
 
+For Claude Code on an Ollama model, `OLLAMA_HOST=127.0.0.1:4321 ollama launch claude` sets everything up.
+
 Your client gets the exact same bytes back. By default the proxy forwards to ollama; `-target` aims it at llama.cpp or LM Studio instead. The models and GPU panes don't need any of this.
 
 A request still streaming sits at the top of the pane with a `▶`: how long it's been going, tokens so far and the live tok/s, plus time to first token and decode time if the terminal is wide enough. For streamed OpenAI-style requests the final tok/s is decode only, so a slow prompt or a cold model load doesn't drag it down.
 
-The same port answers `/metrics` in prometheus format: requests, prompt and output tokens, tok/s and time to first token per model, tool calls and agent loops, CPU offload, context overflows and the GPU gauges. [docs/grafana/mtop.json](docs/grafana/mtop.json) is a Grafana dashboard for it (Dashboards → New → Import, or import ID [26183](https://grafana.com/grafana/dashboards/26183) from grafana.com). Prometheus in Docker Desktop or Podman scrapes `host.docker.internal:4321` (or `host.containers.internal:4321`); on Linux run it with `network_mode: host` and scrape `127.0.0.1:4321`.
+The same port answers `/metrics` in prometheus format: requests, prompt, cached and output tokens, tok/s and time to first token per model, tool calls and agent loops, CPU offload, context overflows and the GPU gauges. [docs/grafana/mtop.json](docs/grafana/mtop.json) is a Grafana dashboard for it (Dashboards → New → Import, or import ID [26183](https://grafana.com/grafana/dashboards/26183) from grafana.com). Prometheus in Docker Desktop or Podman scrapes `host.docker.internal:4321` (or `host.containers.internal:4321`); on Linux run it with `network_mode: host` and scrape `127.0.0.1:4321`.
 
 ![mtop's Grafana dashboard](docs/img/grafana.png)
 

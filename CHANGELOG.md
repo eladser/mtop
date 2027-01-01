@@ -7,7 +7,8 @@
 - How much of each prompt came from the server's cache. Requests with a prompt of 1,000 tokens or more show `cached 95%`, the per-model view (`c`) has the share over all requests, and the inspector has the token count. Read from Ollama (`prompt_eval_cached_count`), OpenAI-style chat and `/v1/responses` (`cached_tokens`), Anthropic-style replies (`cache_read_input_tokens`) and llama.cpp's timings (`cache_n`). A server that doesn't report it shows nothing.
 - A why-slow line when the server reads a long prompt again although it had seen it: `re-read 12k tokens: system prompt changed`. It names what changed (system prompt, tools, an earlier message, a system message added later) or says `cache not reused` when the client changed nothing. It shows from 4,000 tokens up, for servers that report cached tokens, and mtop keeps hashes of recent prompts to compare, never the text.
 - `3 requests queued` in the why-slow line for Ollama 0.41 and newer, when one model is loaded.
-- `mtop_tokens_cached_total` per model in `/metrics`, for models whose server reports it.
+- `mtop_tokens_cached_total` per model in `/metrics`, for models whose server reports it, with a new panel in the Grafana dashboard.
+- `mtop --demo` has an agent whose system prompt changes mid-session.
 
 ### Fixed
 - No warning when Ollama cut a prompt in half. A long chat loses its oldest messages and ends up near 100% of the context, which mtop already flagged. When that isn't enough, because the system prompt and tools alone are too big, Ollama keeps half the context and drops the rest: 2,050 tokens of a 4k context, whatever was sent. mtop read that as half empty. Those requests now say `ctx over, cut`. Claude Code sends 12,000 tokens before the first question, so on a 4k context it hit this every time.
