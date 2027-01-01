@@ -41,6 +41,7 @@ Most local servers don't expose per-request numbers anywhere. The data only exis
 ```
 OLLAMA_HOST=127.0.0.1:4321              # ollama clients
 base_url = "http://127.0.0.1:4321/v1"   # openai-style clients
+ANTHROPIC_BASE_URL=http://127.0.0.1:4321  # claude code
 ```
 
 Your client gets the exact same bytes back. By default the proxy forwards to ollama; `-target` aims it at llama.cpp or LM Studio instead. The models and GPU panes don't need any of this.
@@ -57,7 +58,7 @@ Point a coding agent at the proxy and the selected model gets one more line: `to
 
 ![mtop with an agent stuck in a loop](docs/img/screenshot.png)
 
-mtop reads this from the requests, since the agent sends the whole conversation every time. It keeps counts and tool names only. It works for agents that use Ollama's own API or an OpenAI-style one; Anthropic-style requests aren't counted.
+mtop reads this from the requests, since the agent sends the whole conversation every time. It keeps counts and tool names only. It works for agents that use Ollama's own API, an OpenAI-style one or an Anthropic-style one like Claude Code.
 
 ## Keys
 

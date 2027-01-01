@@ -124,11 +124,13 @@ func (t *tapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	ollama := path == "/api/generate" || path == "/api/chat"
 	openai := path == "/v1/chat/completions" || path == "/v1/completions"
 	responses := path == "/v1/responses"
+	anthropic := path == "/v1/messages" // Claude Code
+	tapped := ollama || openai || responses || anthropic
 
 	var prompt, reqModel string
 	var turn chan Turn
 	stream := ollama // openai-style streams only when the body says so
-	if (ollama || openai || responses) && req.Body != nil {
+	if tapped && req.Body != nil {
 		// peek at most 8 MiB (base64 images can be big); anything past that
 		// streams through untouched and just doesn't get a model label
 		body, err := io.ReadAll(io.LimitReader(req.Body, maxPeek))
@@ -168,7 +170,7 @@ func (t *tapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// registered before the round trip: a server that sends headers only
 	// at the first token would otherwise hide the whole prefill
 	var live *Live
-	if (ollama || openai || responses) && req.Method == http.MethodPost {
+	if tapped && req.Method == http.MethodPost {
 		live = t.store.Begin(path, reqModel, stream, started)
 	}
 
@@ -180,15 +182,15 @@ func (t *tapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// a 4xx on a generation path is worth a look: it's how llama.cpp,
 	// vLLM, SGLang and ollama (with truncate:false) report a prompt that
 	// blew the context window
-	if resp.StatusCode >= 400 && resp.StatusCode < 500 && (ollama || openai || responses) {
+	if resp.StatusCode >= 400 && resp.StatusCode < 500 && tapped {
 		resp.Body = &errTap{rc: resp.Body, store: t.store, model: reqModel, live: live}
 		return resp, nil
 	}
-	if (ollama || openai || responses) && req.Method == http.MethodPost {
+	if tapped && req.Method == http.MethodPost {
 		if resp.StatusCode >= 300 {
 			turn = nil // a busy server gets the same turn again
 		}
-		resp.Body = &tap{rc: resp.Body, store: t.store, path: path, openai: openai, responses: responses,
+		resp.Body = &tap{rc: resp.Body, store: t.store, path: path, openai: openai, responses: responses, anthropic: anthropic,
 			started: started, inspect: t.inspect, prompt: prompt, live: live, stream: stream, turn: turn}
 	}
 	return resp, nil
@@ -243,8 +245,9 @@ func promptOf(body []byte) string {
 
 func lastUser(ms []chatMsg) string {
 	for i := len(ms) - 1; i >= 0; i-- {
-		if ms[i].Role == "user" {
-			return textOf(ms[i].Content)
+		// Claude Code sends tool results as the user too, with no text in them
+		if s := textOf(ms[i].Content); s != "" && ms[i].Role == "user" {
+			return s
 		}
 	}
 	return ""
@@ -330,6 +333,7 @@ type tap struct {
 	path      string
 	openai    bool
 	responses bool
+	anthropic bool
 	started   time.Time
 	inspect   bool
 	prompt    string
@@ -351,6 +355,8 @@ type tap struct {
 	oModel   string
 	oTimings *oaiTimings
 	oDeltas  int
+
+	aUsage anthropicUsage // so far
 }
 
 type oaiTimings struct {
@@ -443,6 +449,9 @@ func (t *tap) record(line []byte) {
 		return
 	case t.responses:
 		t.recordResponses(line)
+		return
+	case t.anthropic:
+		t.recordAnthropic(line)
 		return
 	}
 	line = bytes.TrimSpace(line)
@@ -761,6 +770,9 @@ func (t *tap) Close() error {
 	}
 	if t.openai && !t.done {
 		t.finishOpenAI()
+	}
+	if t.anthropic && !t.done {
+		t.finishAnthropic()
 	}
 	err := t.rc.Close()
 	t.live.End()
