@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +40,13 @@ var dialects = map[string]struct {
 			return fmt.Sprintf(`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"let me look"}]},{"type":"function_call","call_id":"c%d","name":%q,"arguments":%q},{"type":"function_call_output","call_id":"c%d","output":%q}`, id, name, args, id, result)
 		},
 		`{"role":"user","content":"go"}`, `{"type":"message","role":"assistant","content":[{"type":"output_text","text":"done"}]}`,
+	},
+	"anthropic": {
+		`{"model":"m","system":[{"type":"text","text":"be brief"}],"tools":[{"type":"web_search_20250305","name":"web_search"},{"name":"read","input_schema":{"type":"object","properties":{"path":{"type":"string"},"limit":{"type":["integer","null"]}},"required":["path"]}}],"messages":[%s]}`,
+		func(id int, name, args, result string) string {
+			return fmt.Sprintf(`{"role":"assistant","content":[{"type":"text","text":"let me look"},{"type":"tool_use","id":"c%d","name":%q,"input":%s}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"c%d","content":%q},{"type":"text","text":"<system-reminder>`+strconv.Itoa(id)+`</system-reminder>"}]}`, id, name, args, id, result)
+		},
+		`{"role":"user","content":[{"type":"text","text":"go"}]}`, `{"role":"assistant","content":[{"type":"text","text":"done"}]}`,
 	},
 }
 

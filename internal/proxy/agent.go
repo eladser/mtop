@@ -45,12 +45,13 @@ type toolDef struct {
 
 type tool struct {
 	toolDef
-	Function toolDef `json:"function"`
-	Tools    []tool  `json:"tools"` // of a responses namespace
+	Function toolDef         `json:"function"`
+	Schema   json.RawMessage `json:"input_schema"` // anthropic
+	Tools    []tool          `json:"tools"`        // of a responses namespace
 }
 
-// message is every shape at once: ollama and openai chat messages, and
-// /v1/responses items.
+// message is every shape at once: ollama, openai and anthropic chat
+// messages, and /v1/responses items.
 type message struct {
 	Role       string          `json:"role"`
 	Content    json.RawMessage `json:"content"`
@@ -69,6 +70,27 @@ type message struct {
 	CallID    string          `json:"call_id"`
 	Output    json.RawMessage `json:"output"`
 	Tools     []tool          `json:"tools"` // found by a tool search
+}
+
+// part of an anthropic message. Calls sit in the assistant's content and
+// their results in the user's.
+type part struct {
+	Type      string          `json:"type"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Input     json.RawMessage `json:"input"`
+	ToolUseID string          `json:"tool_use_id"`
+	Content   json.RawMessage `json:"content"`
+}
+
+// parts picks the ones of a type out of a message's content.
+func parts(content json.RawMessage, typ string) []part {
+	if len(content) == 0 || content[0] != '[' {
+		return nil
+	}
+	var ps []part
+	json.Unmarshal(content, &ps)
+	return slices.DeleteFunc(ps, func(p part) bool { return p.Type != typ })
 }
 
 var seed = maphash.MakeSeed()
@@ -136,6 +158,23 @@ func readTurn(body []byte) (Turn, bool) {
 			continue
 		}
 		grouped = false
+		if m.Role == "assistant" && len(m.ToolCalls) == 0 {
+			if uses := parts(m.Content, "tool_use"); len(uses) > 0 {
+				last, next = len(calls), len(calls)
+				for _, p := range uses {
+					add(p.Name, p.Input, p.ID)
+				}
+				continue
+			}
+		}
+		if m.Role == "user" {
+			if res := parts(m.Content, "tool_result"); len(res) > 0 {
+				for _, p := range res {
+					settle(p.ToolUseID, p.Content)
+				}
+				continue
+			}
+		}
 		switch {
 		case m.Type == "function_call_output":
 			settle(m.CallID, m.Output)
@@ -189,6 +228,9 @@ func addTools(to map[string]schema, tools []tool) {
 		d := t.Function
 		if d.Name == "" {
 			d = t.toolDef
+		}
+		if d.Parameters == nil {
+			d.Parameters = t.Schema
 		}
 		if d.Name == "" { // responses has built-in tools with no name
 			continue
