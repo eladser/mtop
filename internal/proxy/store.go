@@ -16,6 +16,7 @@ type Request struct {
 	Path       string
 	Model      string
 	PromptTk   int
+	Cached     *int `json:",omitempty"` // how much of PromptTk the server already had, nil if it doesn't say
 	OutTk      int
 	TokSec     float64
 	Total      time.Duration
@@ -45,6 +46,15 @@ func (r Request) CtxPercent() int {
 // ~90% isn't rejected, just quietly drops older messages).
 func (r Request) Overflowed() bool {
 	return r.Overflow || r.CtxPercent() >= 90
+}
+
+// CachedPercent is how much of the prompt came from the server's cache,
+// rounded down, or -1 when the server doesn't say.
+func (r Request) CachedPercent() int {
+	if r.Cached == nil || r.PromptTk <= 0 {
+		return -1
+	}
+	return min(*r.Cached, r.PromptTk) * 100 / r.PromptTk
 }
 
 // dropRate forgets the speed of a single token. ollama and llama.cpp give
@@ -79,6 +89,7 @@ type GPUSample struct {
 // Preloaded history isn't counted: counters start at zero with mtop.
 type totals struct {
 	reqs, in, out, overflow int
+	cached, cachedN         int // tokens, and the requests that reported them
 	tokSum, ttftSum         float64
 	tokN, ttftN             int
 }
@@ -136,6 +147,10 @@ func (s *Store) addLocked(r Request) func(Request) {
 	t.reqs++
 	t.in += r.PromptTk
 	t.out += r.OutTk
+	if r.Cached != nil {
+		t.cached += *r.Cached
+		t.cachedN++
+	}
 	if r.TokSec > 0 {
 		t.tokSum += r.TokSec
 		t.tokN++
@@ -248,6 +263,7 @@ type ModelStat struct {
 	AvgTok   float64
 	P50, P95 float64
 	OutTk    int
+	Cached   int // percent of prompt tokens, -1 if the server doesn't say
 }
 
 func (s *Store) snapshot() []Request {
@@ -267,11 +283,16 @@ func (s *Store) Percentiles() (p50, p95 float64) { return percentiles(s.snapshot
 func byModel(reqs []Request) []ModelStat {
 	rates := map[string][]float64{}
 	out, n := map[string]int{}, map[string]int{}
+	in, hit := map[string]int{}, map[string]int{} // of the requests with a cached count
 	for _, r := range reqs {
 		if r.TokSec > 0 {
 			rates[r.Model] = append(rates[r.Model], r.TokSec)
 		}
 		out[r.Model] += r.OutTk
+		if r.Cached != nil {
+			in[r.Model] += r.PromptTk
+			hit[r.Model] += *r.Cached
+		}
 		n[r.Model]++
 	}
 	var all []ModelStat
@@ -282,6 +303,8 @@ func byModel(reqs []Request) []ModelStat {
 		for _, v := range rs {
 			sum += v
 		}
+		h := hit[model]
+		share := Request{PromptTk: in[model], Cached: &h}.CachedPercent()
 		all = append(all, ModelStat{
 			Model:  model,
 			Count:  n[model],
@@ -289,6 +312,7 @@ func byModel(reqs []Request) []ModelStat {
 			P50:    pct(rs, 0.50),
 			P95:    pct(rs, 0.95),
 			OutTk:  out[model],
+			Cached: share,
 		})
 	}
 	sort.Slice(all, func(i, j int) bool {
@@ -353,6 +377,14 @@ func (s *Store) PromText() string {
 	counter("mtop_requests_total", "Requests proxied since mtop started.", func(t totals) int { return t.reqs })
 	counter("mtop_tokens_in_total", "Prompt tokens since mtop started.", func(t totals) int { return t.in })
 	counter("mtop_tokens_out_total", "Output tokens since mtop started.", func(t totals) int { return t.out })
+	// left out for a model whose server doesn't report it, 0 would read as
+	// a cache that never hits
+	head("mtop_tokens_cached_total", "counter", "Prompt tokens the server reused from its cache, part of mtop_tokens_in_total.")
+	for _, n := range names {
+		if tot[n].cachedN > 0 {
+			fmt.Fprintf(&b, "mtop_tokens_cached_total{model=%q} %d\n", n, tot[n].cached)
+		}
+	}
 	counter("mtop_ctx_overflow_total", "Requests rejected as over context, or with a prompt at 90% of it or more.", func(t totals) int { return t.overflow })
 
 	workers := slices.Sorted(maps.Keys(agents))
