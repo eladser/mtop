@@ -189,7 +189,7 @@ That's mtop's guess at why the selected model is slow: `38% of model on CPU`, `c
 **It says `re-read 12k tokens`.**
 An agent sends the whole conversation every turn, and the server normally skips the part it already read. This time it couldn't, and on a slow card that's most of the wait. The server can only reuse a prompt up to the first difference, so a small change near the top costs everything after it. The rest of the line says what it was:
 
-- `system prompt changed`: often a clock or a version in the first lines. Claude Code puts a tag there that's different in every session, and `CLAUDE_CODE_ATTRIBUTION_HEADER=0` turns it off (`ollama launch claude` already does).
+- `system prompt changed`: often a clock or a version in the first lines. Claude Code puts a tag there that depends on your first message, so a new session usually starts from zero; `CLAUDE_CODE_ATTRIBUTION_HEADER=0` turns it off (`ollama launch claude` already does).
 - `tools changed`: a tool or MCP server was added, removed or edited.
 - `earlier message changed`: the agent rewrote its history, to clear old tool results for example.
 - `system message added`: Ollama moves every system message to the top, so one sent later in the chat pushes everything else down. Claude Code does this when it starts a subagent.
