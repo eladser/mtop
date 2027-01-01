@@ -114,6 +114,26 @@ func TestDemoQueueVerdict(t *testing.T) {
 	}
 }
 
+func TestDemoReread(t *testing.T) {
+	t.Setenv("MTOP_GPU", "apple")
+	for _, tt := range []struct {
+		at   time.Duration
+		w    int
+		want string
+	}{
+		{20 * time.Second, 120, ""},
+		{23 * time.Second, 120, "↳ re-read 12k tokens: system prompt changed "},
+		{23 * time.Second, 100, "↳ re-read 12k: system prompt changed "},
+		{23 * time.Second, 80, "↳ system prompt changed "},
+		{27 * time.Second, 120, ""},
+	} {
+		got := stripANSI(demoAt(t, tt.at, tt.w, 30, 3).View().Content)
+		if !strings.Contains(got, tt.want) || tt.want == "" && strings.Contains(got, "system prompt") {
+			t.Errorf("t=%v width %d: want %q\n%s", tt.at, tt.w, tt.want, got)
+		}
+	}
+}
+
 func TestDemoThrottleWindow(t *testing.T) {
 	t.Setenv("MTOP_GPU", "apple")
 	for _, tt := range []struct {
