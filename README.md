@@ -186,6 +186,15 @@ The model comes with a separate draft model, like `gemma4` does, and Ollama 0.40
 **There's a `↳` line under the models table.**
 That's mtop's guess at why the selected model is slow: `38% of model on CPU`, `context 94% full`, `prompt cut to fit context`, `3 requests queued`. Other models with a reason get a `!`. Queueing only shows for llama.cpp, vLLM and SGLang, since ollama doesn't say how many requests it's holding. A `hw thermal slowdown` or `hw power brake` line in the GPU pane means the card is throttling itself (NVIDIA only).
 
+**It says `re-read 12k tokens`.**
+An agent sends the whole conversation every turn, and the server normally skips the part it already read. This time it couldn't, and on a slow card that's most of the wait. The server can only reuse a prompt up to the first difference, so a small change near the top costs everything after it. The rest of the line says what it was:
+
+- `system prompt changed`: often a clock or a version in the first lines. Claude Code puts a tag there that depends on your first message, so a new session usually starts from zero; `CLAUDE_CODE_ATTRIBUTION_HEADER=0` turns it off (`ollama launch claude` already does).
+- `tools changed`: a tool or MCP server was added, removed or edited.
+- `earlier message changed`: the agent rewrote its history, to clear old tool results for example.
+- `system message added`: Ollama moves every system message to the top, so one sent later in the chat pushes everything else down. Claude Code does this when it starts a subagent.
+- `cache not reused`: the client sent the same start, but the server had dropped it. Usually another client used the model in between.
+
 **What's `ctx 4k · up to 22k fits on GPU`?**
 The selected Ollama model runs with a 4k context and could load with up to 22k and still sit entirely on the GPU. Ollama picks the context from total VRAM (4k under 23 GB, 32k up to 47 GB, 256k above), so on a 12 or 16 GB card you're often running 4k with room to spare. `full 40k fits` means the model's whole trained context fits. `no room to grow` means it's already at the edge.
 

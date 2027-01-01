@@ -129,6 +129,7 @@ func (t *tapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 	var prompt, reqModel string
 	var turn chan Turn
+	var shaped chan shape
 	stream := ollama // openai-style streams only when the body says so
 	if tapped && req.Body != nil {
 		// peek at most 8 MiB (base64 images can be big); anything past that
@@ -164,6 +165,14 @@ func (t *tapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 					ch <- tn
 				}
 			}()
+			sch := make(chan shape, 1)
+			shaped = sch
+			go func() {
+				defer close(sch)
+				if sh, ok := readShape(body); ok {
+					sch <- sh
+				}
+			}()
 		}
 	}
 
@@ -191,7 +200,7 @@ func (t *tapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			turn = nil // a busy server gets the same turn again
 		}
 		resp.Body = &tap{rc: resp.Body, store: t.store, path: path, openai: openai, responses: responses, anthropic: anthropic,
-			started: started, inspect: t.inspect, prompt: prompt, live: live, stream: stream, turn: turn}
+			started: started, inspect: t.inspect, prompt: prompt, live: live, stream: stream, turn: turn, shape: shaped}
 	}
 	return resp, nil
 }
@@ -347,7 +356,8 @@ type tap struct {
 	first   time.Time // first content chunk, for ttft and decode-only tok/s
 	modeled bool      // live model already taken from a response chunk
 	turn    chan Turn // closed empty when the request has no tools
-	whole   bool      // read to the end
+	shape   chan shape
+	whole   bool // read to the end
 
 	// openai streaming without a usage block: llama.cpp's own timings on
 	// the last chunk are exact, otherwise tokens are estimated from the
@@ -413,6 +423,11 @@ func (t *tap) rate(out int, wall time.Duration) float64 {
 
 func (t *tap) add(r Request) {
 	r.TTFT = t.ttft()
+	if t.shape != nil && !r.Estimated {
+		if sh, ok := <-t.shape; ok {
+			r.Reread, r.Why = t.store.reread(r, sh, t.started)
+		}
+	}
 	t.store.Complete(t.live, r)
 }
 
