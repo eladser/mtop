@@ -6,6 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/eladser/mtop/internal/gpu"
+	"github.com/eladser/mtop/internal/proxy"
 	"github.com/eladser/mtop/internal/sources"
 	"github.com/eladser/mtop/internal/verdict"
 )
@@ -123,7 +124,8 @@ func (a *App) judge() {
 			if ctx == 0 {
 				ctx = a.rows[i].Ctx // client sent an alias or no :latest, the store lookup missed
 			}
-			ms[i].Reqs = append(ms[i].Reqs, verdict.Req{When: r.When, Ctx: ctx, PromptTk: r.PromptTk, Overflow: r.Overflow})
+			cut := r.Cut || a.rows[i].Ollama && proxy.HalfCut(ctx, r.PromptTk)
+			ms[i].Reqs = append(ms[i].Reqs, verdict.Req{When: r.When, Ctx: ctx, PromptTk: r.PromptTk, Overflow: r.Overflow, Cut: cut})
 		}
 	}
 	for _, f := range a.store.Flights() {

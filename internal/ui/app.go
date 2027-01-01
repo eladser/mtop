@@ -586,7 +586,7 @@ func partialCPU(r sources.Row) bool {
 func modelInfos(rows []sources.Row) []proxy.ModelInfo {
 	out := make([]proxy.ModelInfo, len(rows))
 	for i, r := range rows {
-		out[i] = proxy.ModelInfo{Name: r.Name, Ctx: r.Ctx, CPU: r.CPU}
+		out[i] = proxy.ModelInfo{Name: r.Name, Ctx: r.Ctx, CPU: r.CPU, Ollama: r.Ollama}
 	}
 	return out
 }
@@ -612,7 +612,9 @@ func (a *App) notifyOverflow() {
 			continue
 		}
 		msg := fmt.Sprintf("%s is over context, requests are being rejected", r.Model)
-		if !r.Overflow {
+		if r.Cut {
+			msg = fmt.Sprintf("%s got a prompt over its context and cut it in half", r.Model)
+		} else if !r.Overflow {
 			msg = fmt.Sprintf("%s is at %d%% of its context, older messages may be dropped", r.Model, r.CtxPercent())
 		}
 		a.notify(msg)
@@ -627,6 +629,8 @@ func ctxMarker(r proxy.Request) string {
 	switch {
 	case r.Overflow:
 		return "ctx over, rejected"
+	case r.Cut:
+		return "ctx over, cut"
 	case r.CtxPercent() >= 90:
 		return fmt.Sprintf("ctx %d%%", r.CtxPercent())
 	}
@@ -841,6 +845,8 @@ func (a *App) inspectorPane() string {
 	}
 
 	switch {
+	case r.Cut:
+		b.WriteString("\n" + warnSt.Render(fmt.Sprintf("over the %d context, cut to %d tokens", r.Ctx, r.PromptTk)))
 	case r.Ctx > 0 && ctxMarker(r) != "":
 		b.WriteString("\n" + warnSt.Render(fmt.Sprintf("context %d/%d (%d%%), older messages likely dropped",
 			r.PromptTk, r.Ctx, r.CtxPercent())))

@@ -29,6 +29,7 @@ type Row struct {
 	KV      int64 // bytes the model grows by per token of context, 0 if unknown
 	Expires time.Time
 	From    string
+	Ollama  bool         // From can be a host name
 	Note    string       // extra per-server detail, e.g. kv-cache use
 	Slots   int          // parallel slots the server reports, 0 if unknown
 	Busy    int          // requests running on the server right now
@@ -113,6 +114,7 @@ func (s *Scanner) Scan() (rows []Row, alive []string, ollErr error) {
 				KV:      perTok(sh.KV),
 				Expires: m.ExpiresAt,
 				From:    from,
+				Ollama:  true,
 				Base:    HostPort(oll.Host()),
 				Unload:  func() error { return oll.Unload(m.Name) },
 			})

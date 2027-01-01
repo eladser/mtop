@@ -160,6 +160,7 @@ func TestCtxMarker(t *testing.T) {
 		{"low usage", proxy.Request{PromptTk: 100, Ctx: 4096}, ""},
 		{"heuristic high usage", proxy.Request{PromptTk: 3980, Ctx: 4096}, "ctx 97%"},
 		{"confirmed rejection", proxy.Request{Overflow: true, PromptTk: 5000, Ctx: 4096}, "ctx over, rejected"},
+		{"cut in half", proxy.Request{Cut: true, PromptTk: 2050, Ctx: 4096}, "ctx over, cut"},
 		{"rejection wins even with a low ctx percent", proxy.Request{Overflow: true, PromptTk: 10, Ctx: 4096}, "ctx over, rejected"},
 	}
 	for _, tt := range tests {

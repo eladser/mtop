@@ -29,6 +29,7 @@ type Request struct {
 	Estimated  bool          // OutTk guessed from chunk count, not a real usage block
 	Ctx        int           // model's context length, 0 if unknown
 	Overflow   bool          // server rejected the request as over context
+	Cut        bool          `json:",omitempty"` // server cut the prompt in half to fit
 }
 
 // CtxPercent is how much of the model's context window the prompt used,
@@ -45,7 +46,16 @@ func (r Request) CtxPercent() int {
 // a known context length (ollama/ollama#14259: silent truncation above
 // ~90% isn't rejected, just quietly drops older messages).
 func (r Request) Overflowed() bool {
-	return r.Overflow || r.CtxPercent() >= 90
+	return r.Overflow || r.Cut || r.CtxPercent() >= 90
+}
+
+// HalfCut spots a prompt that ollama cut. Old messages go first, but when
+// that isn't enough it drops the middle and keeps half the context, which
+// looks like a half empty one. The size is always the same: num_keep (4
+// unless the client sets it, and one more for models with a BOS token)
+// and half of what's left.
+func HalfCut(ctx, promptTk int) bool {
+	return ctx > 1000 && (promptTk == ctx-(ctx-4)/2 || promptTk == ctx-(ctx-5)/2)
 }
 
 // CachedPercent is how much of the prompt came from the server's cache,
@@ -68,9 +78,10 @@ func (r *Request) dropRate() {
 // ModelInfo is what the ctx-overflow heuristic and the cpu-offload gauge
 // need per loaded model.
 type ModelInfo struct {
-	Name string
-	Ctx  int
-	CPU  int
+	Name   string
+	Ctx    int
+	CPU    int
+	Ollama bool
 }
 
 // GPUSample is the slice of GPU state /metrics re-exports. It's a copy
@@ -135,6 +146,11 @@ func (s *Store) Add(r Request) {
 // addLocked records r and returns the onAdd hook to call after unlocking.
 func (s *Store) addLocked(r Request) func(Request) {
 	r.dropRate()
+	for _, m := range s.models {
+		if m.Name == r.Model && m.Ollama {
+			r.Cut = HalfCut(m.Ctx, r.PromptTk)
+		}
+	}
 	s.reqs = append([]Request{r}, s.reqs...)
 	if len(s.reqs) > s.max {
 		s.reqs = s.reqs[:s.max]
@@ -385,7 +401,7 @@ func (s *Store) PromText() string {
 			fmt.Fprintf(&b, "mtop_tokens_cached_total{model=%q} %d\n", n, tot[n].cached)
 		}
 	}
-	counter("mtop_ctx_overflow_total", "Requests rejected as over context, or with a prompt at 90% of it or more.", func(t totals) int { return t.overflow })
+	counter("mtop_ctx_overflow_total", "Requests rejected as over context or cut in half, or with a prompt at 90% of it or more.", func(t totals) int { return t.overflow })
 
 	workers := slices.Sorted(maps.Keys(agents))
 	head("mtop_tool_calls_total", "counter", "Tool calls by agents since mtop started. Valid ones name a tool the client offered, with arguments that fit it.")
