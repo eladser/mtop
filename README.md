@@ -184,7 +184,7 @@ Ollama said it'd unload a model by a certain time and didn't. Press `u`, or set 
 The model comes with a separate draft model, like `gemma4` does, and Ollama 0.40 and older report the draft's size instead of the model's. They also call it all on GPU when it isn't. Update Ollama and the number and the CPU warning are back.
 
 **There's a `↳` line under the models table.**
-That's mtop's guess at why the selected model is slow: `38% of model on CPU`, `context 94% full`, `prompt cut to fit context`, `3 requests queued`. Other models with a reason get a `!`. Queueing only shows for llama.cpp, vLLM and SGLang, since ollama doesn't say how many requests it's holding. A `hw thermal slowdown` or `hw power brake` line in the GPU pane means the card is throttling itself (NVIDIA only).
+That's mtop's guess at why the selected model is slow: `38% of model on CPU`, `context 94% full`, `prompt cut to fit context`, `3 requests queued`. Other models with a reason get a `!`. Queueing shows for llama.cpp, vLLM, SGLang and Ollama 0.41 or newer. Ollama counts requests for the whole server, so there it needs exactly one model loaded. A `hw thermal slowdown` or `hw power brake` line in the GPU pane means the card is throttling itself (NVIDIA only).
 
 **It says `re-read 12k tokens`.**
 An agent sends the whole conversation every turn, and the server normally skips the part it already read. This time it couldn't, and on a slow card that's most of the wait. The server can only reuse a prompt up to the first difference, so a small change near the top costs everything after it. The rest of the line says what it was:

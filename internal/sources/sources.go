@@ -119,6 +119,12 @@ func (s *Scanner) Scan() (rows []Row, alive []string, ollErr error) {
 				Unload:  func() error { return oll.Unload(m.Name) },
 			})
 		}
+		// the counts are for the whole server, so with two models loaded
+		// there's no telling whose they are
+		if len(models) == 1 {
+			r := &rows[len(rows)-1]
+			r.Busy, r.Queued = ollamaQueue(oll)
+		}
 	}
 	if ollAlive {
 		alive = append(alive, "ollama")
@@ -230,6 +236,20 @@ func withBase(rows []Row, base string) []Row {
 		rows[i].Base = hp
 	}
 	return rows
+}
+
+// ollamaQueue reads how many requests run and wait. Ollama also counts a
+// request as waiting while its model loads, when nothing is running yet.
+func ollamaQueue(oll *ollama.Client) (busy, queued int) {
+	body, err := oll.Metrics()
+	if err != nil {
+		return 0, 0
+	}
+	m := parseProm(body).vals
+	if busy = int(m["ollama_requests_running"]); busy > 0 {
+		queued = int(m["ollama_requests_waiting"])
+	}
+	return busy, queued
 }
 
 // probe is the last good router-child metrics reading.

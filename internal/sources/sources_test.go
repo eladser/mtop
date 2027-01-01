@@ -906,6 +906,66 @@ func TestScanFitForLocalOllama(t *testing.T) {
 	}
 }
 
+func TestScanOllamaQueue(t *testing.T) {
+	const one = `{"name":"a","size":1,"size_vram":1,"details":{}}`
+	for _, tt := range []struct {
+		name             string
+		models           string
+		running, waiting int
+		busy, queued     int
+	}{
+		{"queue", one, 1, 3, 1, 3},
+		{"no queue", one, 2, 0, 2, 0},
+		{"still loading", one, 0, 2, 0, 0},
+		{"two models", one + "," + strings.Replace(one, "a", "b", 1), 1, 3, 0, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/ps":
+					fmt.Fprintf(w, `{"models":[%s]}`, tt.models)
+				case "/metrics":
+					fmt.Fprintf(w, "# TYPE ollama_requests_running gauge\nollama_requests_running %d\n# TYPE ollama_requests_waiting gauge\nollama_requests_waiting %d\n", tt.running, tt.waiting)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+			rows, _, _ := New([]*ollama.Client{ollama.New(srv.URL)}, "", "", "", "", "", "").Scan()
+			for _, r := range rows {
+				if r.Busy != tt.busy || r.Queued != tt.queued {
+					t.Errorf("%s: %d running, %d queued", r.Name, r.Busy, r.Queued)
+				}
+			}
+		})
+	}
+}
+
+// Ollama before 0.41 logs every 404.
+func TestScanOllamaWithoutMetrics(t *testing.T) {
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/ps" {
+			w.Write([]byte(`{"models":[{"name":"a","size":1,"size_vram":1,"details":{}}]}`))
+			return
+		}
+		if r.URL.Path == "/metrics" {
+			asked++
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	s := New([]*ollama.Client{ollama.New(srv.URL)}, "", "", "", "", "", "")
+	for range 3 {
+		if rows, _, err := s.Scan(); err != nil || len(rows) != 1 || rows[0].Queued != 0 {
+			t.Fatalf("%v %+v", err, rows)
+		}
+	}
+	if asked != 1 {
+		t.Fatalf("asked for /metrics %d times, want once", asked)
+	}
+}
+
 // gemma4:12b on Ollama 0.40.26 with num_gpu 20: over half of it on CPU, and
 // /api/ps counts little more than its draft model, 1010 MiB, all on GPU.
 func TestScanOllamaDraft(t *testing.T) {

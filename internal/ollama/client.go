@@ -3,6 +3,7 @@ package ollama
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ type Client struct {
 	hc         *http.Client
 	shapes     map[string]Shape     // by name@digest
 	showFailed map[string]time.Time // when /api/show last failed, by name@digest
+	noMetrics  time.Time            // when /metrics last failed
 }
 
 func New(base string) *Client {
@@ -73,6 +75,32 @@ func (c *Client) CountsDraft() bool {
 	var major, minor int
 	fmt.Sscanf(r.Version, "%d.%d", &major, &minor)
 	return major > 0 || minor >= 41 || minor == 0 // 0.0.0 is a build from source
+}
+
+// Metrics returns the /metrics page, new in 0.41. Older servers write a line
+// to their log for every 404, so a failure is only retried after a minute.
+func (c *Client) Metrics() (string, error) {
+	if time.Since(c.noMetrics) < time.Minute {
+		return "", errors.New("ollama: no /metrics")
+	}
+	body, err := c.text("/metrics")
+	if err != nil {
+		c.noMetrics = time.Now()
+	}
+	return body, err
+}
+
+func (c *Client) text(path string) (string, error) {
+	resp, err := c.hc.Get(c.base + path)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return "", fmt.Errorf("ollama: %s", resp.Status)
+	}
+	b, err := io.ReadAll(resp.Body)
+	return string(b), err
 }
 
 // OnDisk returns how many models are pulled locally.
