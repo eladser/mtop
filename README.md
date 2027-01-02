@@ -6,7 +6,7 @@
 
 ![demo](docs/img/demo.gif)
 
-One terminal window for whatever you're running locally (Ollama, llama.cpp, LM Studio, vLLM, llama-swap, Lemonade, SGLang). It shows the loaded models and how much VRAM they're sitting on, the GPU, and the requests going through with their tok/s, live while they stream. When a model is slow and mtop can tell why (spilled to CPU, context full, requests queueing), it says so under the models table. For Ollama models it also works out how much context still fits on the GPU, from the model's layer shapes and the VRAM that's free right now. Hit `c` to flip the middle pane to per-model stats.
+One terminal window for whatever you're running locally (Ollama, llama.cpp, LM Studio, vLLM, llama-swap, Lemonade, SGLang). It shows the loaded models and how much VRAM they're sitting on, the GPU, and the requests going through with their tok/s, live while they stream. When a model is slow and mtop can tell why (spilled to CPU, context full, requests queueing, an agent's prompt read from scratch again), it says so under the models table. For Ollama models it also works out how much context still fits on the GPU, from the model's layer shapes and the VRAM that's free right now. Hit `c` to flip the middle pane to per-model stats.
 
 It also answers "can this model run a coding agent on my card?". [`mtop agent`](#testing-a-model-as-a-coding-agent) gives a model small coding jobs and checks the work, and when your own agent goes through the proxy, mtop tells you if it's stuck.
 
@@ -61,6 +61,14 @@ Point a coding agent at the proxy and the selected model gets one more line: `to
 ![mtop with an agent stuck in a loop](docs/img/screenshot.png)
 
 mtop reads this from the requests, since the agent sends the whole conversation every time. It keeps counts and tool names only. It works for agents that use Ollama's own API, an OpenAI-style one or an Anthropic-style one like Claude Code.
+
+### When every turn starts with a long wait
+
+An agent sends its whole conversation every turn. The server skips what it already read, so a turn is quick until something near the top changes and it has to start over. mtop shows how much of each prompt came from the cache, and names what broke it:
+
+![mtop showing a prompt that was read again because the system prompt changed](docs/img/reread.png)
+
+This is Claude Code on qwen3.8:27b and an RTX 5090. Each new session put something different in the system prompt and waited about 4s for its first token. With `CLAUDE_CODE_ATTRIBUTION_HEADER=0`, new sessions reuse the cache and wait 0.4s. The [FAQ](#faq) has the other causes.
 
 ## Keys
 

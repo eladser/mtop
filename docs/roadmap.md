@@ -74,6 +74,13 @@
 - `mtop agent`: small coding jobs for a model, checked by running the code, with saved results
 - Tool calls and loops of a live agent, in the models pane, `-notify`, `/metrics` and Grafana
 
+## 1.10 (shipped)
+
+- Anthropic-style requests, so Claude Code on a local model shows up
+- How much of each prompt came from the cache, in the requests pane, `/metrics` and Grafana
+- A line that says why an agent's prompt was read again
+- Ollama's request queue, from 0.41
+
 ## Later / maybe
 
 - powermetrics without sudo (a small signed helper, or live with the requirement)
