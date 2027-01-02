@@ -5,12 +5,12 @@
 # loops every 40s and the cues below are tuned to it: live rows and the cpu
 # verdict on qwen3:8b from the start, the agent going in circles on
 # llama3.1:8b from ~10s to ~13s, the thermal throttle line from ~20s, the
-# re-read verdict on the llama.cpp row from ~22s to ~26s and its queue verdict
-# from ~32s. The window has to be at
+# re-read verdict on the llama.cpp row from ~22s and its queue verdict from
+# ~32s. The window has to be at
 # least 100x30; Height 720 is about 31 rows at FontSize 18.
 #
 # vhs writes demo-raw.gif, this crops the empty bottom rows and shrinks it:
-#   ffmpeg -y -i demo-raw.gif -filter_complex "crop=1106:624:20:16,fps=8,split[a][b];[a]palettegen=max_colors=40:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" docs/img/demo.gif
+#   ffmpeg -y -i demo-raw.gif -filter_complex "crop=1106:640:20:16,fps=8,split[a][b];[a]palettegen=max_colors=40:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" docs/img/demo.gif
 
 Output demo-raw.gif
 

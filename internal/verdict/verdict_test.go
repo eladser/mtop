@@ -41,6 +41,7 @@ func TestRules(t *testing.T) {
 		{name: "re-read", m: Model{Reqs: []Req{{When: ago(time.Minute), PromptTk: 12147, Reread: 11900, Why: "system prompt changed"}}}, want: "re-read 12k tokens: system prompt changed", kind: Reread},
 		{name: "re-read, a while ago", m: Model{Reqs: []Req{{When: ago(3 * time.Minute), PromptTk: 12147, Reread: 11900, Why: "x"}}}},
 		{name: "re-read, fine since", m: Model{Reqs: []Req{{When: ago(time.Minute), PromptTk: 12147, Reread: 11900, Why: "x"}, {When: ago(time.Second), PromptTk: 12500}}}},
+		{name: "re-read, fine since but only just", m: Model{Reqs: []Req{{When: ago(20 * time.Second), PromptTk: 12147, Reread: 11900, Why: "x"}, {When: ago(19 * time.Second), PromptTk: 12500}}}, want: "re-read 12k tokens: x", kind: Reread},
 		{name: "re-read, a short one since", m: Model{Reqs: []Req{{When: ago(time.Minute), PromptTk: 12147, Reread: 11900, Why: "x"}, {When: ago(time.Second), PromptTk: 300}}}, want: "re-read 12k tokens: x", kind: Reread},
 		{name: "cpu beats re-read", m: Model{CPU: 38, VRAM: 1, Reqs: []Req{{When: ago(time.Minute), PromptTk: 12147, Reread: 11900, Why: "x"}}}, want: "38% of model on CPU", kind: CPU},
 		{name: "ctx 79", m: Model{Reqs: []Req{{When: ago(time.Minute), Ctx: 100, PromptTk: 79}}}},

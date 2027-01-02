@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/eladser/mtop/internal/demo"
 	"github.com/eladser/mtop/internal/proxy"
@@ -125,11 +126,27 @@ func TestDemoReread(t *testing.T) {
 		{23 * time.Second, 120, "↳ re-read 12k tokens: system prompt changed "},
 		{23 * time.Second, 100, "↳ re-read 12k: system prompt changed "},
 		{23 * time.Second, 80, "↳ system prompt changed "},
-		{27 * time.Second, 120, ""},
+		{27 * time.Second, 120, "↳ re-read 12k tokens: system prompt changed "}, // the next request was fine
+		{53 * time.Second, 120, ""},
 	} {
 		got := stripANSI(demoAt(t, tt.at, tt.w, 30, 3).View().Content)
 		if !strings.Contains(got, tt.want) || tt.want == "" && strings.Contains(got, "system prompt") {
 			t.Errorf("t=%v width %d: want %q\n%s", tt.at, tt.w, tt.want, got)
+		}
+	}
+}
+
+func TestGPUGraphsFit(t *testing.T) {
+	t.Setenv("MTOP_GPU", "apple")
+	for _, w := range []int{80, 100, 120, 200} {
+		a := demoAt(t, 60*time.Second, w, 30, 0)
+		if a.gpuHist["Simulated GPU (16 GB)"] == nil {
+			t.Fatal("no graph to check")
+		}
+		for _, l := range strings.Split(stripANSI(a.gpuPane()), "\n") {
+			if inner := (w-6)/2 - 2; strings.HasPrefix(l, "util ") && !strings.Contains(l, "%") && utf8.RuneCountInString(l) > inner {
+				t.Errorf("width %d: graph line is %d wide, the pane holds %d\n%s", w, utf8.RuneCountInString(l), inner, l)
+			}
 		}
 	}
 }

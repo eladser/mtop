@@ -40,6 +40,7 @@ const (
 	nearOff    = 70
 
 	rereadWindow = 2 * time.Minute
+	rereadHold   = 30 * time.Second // an agent's next request comes a second later, too soon to read the line
 	longPrompt   = 4000 // tokens, a short request says nothing about the agent next to it
 )
 
@@ -127,11 +128,14 @@ func (t *Tracker) Update(now time.Time, ms []Model) map[string]Verdict {
 
 func (t *Tracker) eval(now, cut time.Time, s *state, m Model) (Verdict, bool) {
 	var full, trunc, near *Req
-	var newest, long *Req
+	var newest, long, again *Req
 	for i := range m.Reqs {
 		r := &m.Reqs[i]
 		if !r.When.Before(cut) && r.PromptTk >= longPrompt && (long == nil || r.When.After(long.When)) {
 			long = r
+		}
+		if !r.When.Before(cut) && r.Reread > 0 && (again == nil || r.When.After(again.When)) {
+			again = r
 		}
 	}
 	for i := range m.Reqs {
@@ -199,8 +203,8 @@ func (t *Tracker) eval(now, cut time.Time, s *state, m Model) (Verdict, bool) {
 	case s.queued:
 		// text is empty during the 2-poll clear window, so keep the last one
 		return Verdict{Queue, Amber, s.qText}, true
-	case long != nil && long.Reread > 0 && now.Sub(long.When) < rereadWindow:
-		return Verdict{Reread, Amber, fmt.Sprintf("re-read %dk tokens: %s", (long.Reread+500)/1000, long.Why)}, true
+	case again != nil && (now.Sub(again.When) < rereadHold || again == long && now.Sub(again.When) < rereadWindow):
+		return Verdict{Reread, Amber, fmt.Sprintf("re-read %dk tokens: %s", (again.Reread+500)/1000, again.Why)}, true
 	case near != nil:
 		return Verdict{CtxNear, Amber, fmt.Sprintf("context %d%% full", near.pct())}, true
 	}

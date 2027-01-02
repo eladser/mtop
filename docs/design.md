@@ -31,7 +31,7 @@ Keyboard-driven, htop conventions, dark, no mouse.
 | Server | What | How |
 |--------|------|-----|
 | Ollama | loaded models, VRAM, ttl | `GET /api/ps`, `/api/tags` |
-| Ollama | per-request tokens + timings | through the proxy only. Ollama has no metrics endpoint; `eval_count`/`eval_duration` ride on the response itself, so only the caller sees them |
+| Ollama | per-request tokens + timings | through the proxy only. Ollama's `/metrics` (0.41 and newer) covers the whole server and gives mtop the queue; `eval_count`/`eval_duration` ride on the response itself, so only the caller sees them |
 | llama.cpp | model from `/props`; running and queued requests from `/metrics`, the share of draft tokens accepted when a draft model is loaded, plus kv-cache use on builds that still report it | `/metrics` needs `--metrics` on launch |
 | LM Studio | loaded models, quant, plus context length on v1 | `GET /api/v1/models`, one row per entry in `loaded_instances`; installs older than 0.4 fall back to `GET /api/v0/models`, rows with `state: "loaded"` |
 | vLLM | model + cache use + running count | `/metrics`, prometheus text, model name from the label |
