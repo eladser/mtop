@@ -407,7 +407,7 @@ func (a *App) gpuAlert() string {
 }
 
 // recordGPU keeps the last 40 util and mem% samples per gpu for the
-// sparklines. ponytail: 40 is just what fits, not configurable.
+// sparklines. Narrower panes show fewer.
 func (a *App) recordGPU() {
 	const keep = 40
 	for _, g := range a.gpus {
@@ -673,8 +673,9 @@ func (a *App) gpuPane() string {
 				b.WriteString("\n" + warnSt.Render(t))
 			}
 			if t := a.gpuHist[g.Name]; t != nil && len(t.util) > 1 {
-				b.WriteString("\n" + dimSt.Render("util ") + selSt.Render(sparkPct(t.util)) +
-					dimSt.Render("  mem ") + selSt.Render(sparkPct(t.mem)))
+				from := len(t.util) - max(0, min(len(t.util), ((a.w-6)/2-2-len("util   mem "))/2))
+				b.WriteString("\n" + dimSt.Render("util ") + selSt.Render(sparkPct(t.util[from:])) +
+					dimSt.Render("  mem ") + selSt.Render(sparkPct(t.mem[from:])))
 			}
 		}
 		// how much of that the loaded models account for
